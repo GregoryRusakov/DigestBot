@@ -9,7 +9,7 @@ $root = dirname(__DIR__);
 return [
     'app' => [
         'name' => 'DigestBot',
-        'version' => '0012',
+        'version' => '0013',
         'env' => Env::get('APP_ENV', 'production'),
         'debug' => Env::bool('APP_DEBUG', false),
         'url' => Env::get('APP_URL', 'http://localhost:333'),
