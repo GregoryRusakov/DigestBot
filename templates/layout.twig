@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{{ app_name }}{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon-options/05-lightning.svg">
+    <script src="/assets/js/theme.js?v={{ asset_version }}"></script>
+    <link rel="stylesheet" href="/assets/css/app.css?v={{ asset_version }}">
+</head>
+<body>
+<div class="app">
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-name">{{ app_name }}</div>
+            <div class="brand-sub">Мониторинг ИИ-ботов</div>
+        </div>
+
+        {% if current_user %}
+            <nav class="side-nav">
+                <a href="/" class="side-link {{ current_page == 'home' ? 'active' }}">Обзор</a>
+                <a href="/bots" class="side-link {{ current_page == 'bots' ? 'active' }}">ИИ боты</a>
+                {% if current_user.role == 'admin' %}
+                    <a href="/credentials" class="side-link {{ current_page == 'credentials' ? 'active' }}">Подключения</a>
+                    <a href="/journal" class="side-link {{ current_page == 'journal' ? 'active' }}">Журнал</a>
+                    <a href="/users" class="side-link {{ current_page == 'users' ? 'active' }}">Пользователи</a>
+                {% endif %}
+            </nav>
+
+            <div class="sidebar-foot">
+                <div class="userbox">
+                    <span class="userbox-name">{{ current_user.username }}</span>
+                    <span class="userbox-role">{{ current_user.role == 'admin' ? 'Администратор' : 'Пользователь' }}</span>
+                </div>
+
+                <div class="sidebar-row">
+                    <div class="theme-switch" id="theme-switch" role="group" aria-label="Тема оформления">
+                        <button type="button" class="theme-switch-option" data-theme-value="light">
+                            <span class="theme-switch-icon" aria-hidden="true">☀</span>Светлая
+                        </button>
+                        <button type="button" class="theme-switch-option" data-theme-value="dark">
+                            <span class="theme-switch-icon" aria-hidden="true">☾</span>Тёмная
+                        </button>
+                    </div>
+
+                    <form method="post" action="/logout" class="inline-form">
+                        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                        <button type="submit" class="sidebar-action">Выйти</button>
+                    </form>
+                </div>
+            </div>
+        {% endif %}
+    </aside>
+
+    <div class="content">
+        {% if current_user %}
+            <header class="mobile-bar">
+                <button type="button" class="burger" id="menu-toggle" aria-label="Меню">
+                    <span></span><span></span><span></span>
+                </button>
+                <span class="mobile-title">{{ app_name }}</span>
+            </header>
+        {% endif %}
+
+        <main class="page">
+            {% if flash %}
+                <div class="flash flash--{{ flash.type }}">{{ flash.message }}</div>
+            {% endif %}
+
+            {% block content %}{% endblock %}
+        </main>
+
+        <footer class="footer">
+            <span>{{ app_name }} v.{{ app_version }}</span>
+            <span>PHP {{ constant('PHP_VERSION') }}</span>
+        </footer>
+    </div>
+
+    <div class="overlay" id="menu-overlay"></div>
+</div>
+
+<script type="module" src="/assets/js/app.js?v={{ asset_version }}"></script>
+</body>
+</html>

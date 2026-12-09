@@ -1,0 +1,13 @@
+.git
+.gitignore
+.env
+.env.local
+data
+database
+vendor
+node_modules
+tests
+docs
+*.md
+.idea
+.vscode

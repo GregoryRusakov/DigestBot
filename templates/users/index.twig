@@ -1,0 +1,55 @@
+{% extends 'layout.twig' %}
+
+{% block title %}Пользователи — {{ app_name }}{% endblock %}
+
+{% block content %}
+    <div class="page-head page-head--row">
+        <div>
+            <h1>Пользователи</h1>
+            <p class="muted">Администратор настраивает ботов; пользователь только смотрит.</p>
+        </div>
+        <a class="button" href="/users/create">Добавить пользователя</a>
+    </div>
+
+    <div class="table-wrap">
+    <table class="table">
+        <thead>
+        <tr>
+            <th>Логин</th>
+            <th>Роль</th>
+            <th>Статус</th>
+            <th>Последний вход</th>
+            <th class="table-actions"></th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for user in users %}
+            <tr>
+                <td><a href="/users/{{ user.id }}">{{ user.username }}</a></td>
+                <td>
+                    <span class="badge {{ user.role == 'admin' ? 'badge--on' : '' }}">
+                        {{ user.role == 'admin' ? 'администратор' : 'пользователь' }}
+                    </span>
+                </td>
+                <td>
+                    {% if user.is_active %}
+                        <span class="badge badge--on">активен</span>
+                    {% else %}
+                        <span class="badge badge--off">заблокирован</span>
+                    {% endif %}
+                    {% if user.locked_until and user.locked_until > now %}
+                        <span class="badge badge--warn">замок до {{ user.locked_until|date('H:i') }}</span>
+                    {% endif %}
+                </td>
+                <td class="small muted">
+                    {{ user.last_login_at ? user.last_login_at|date('d.m.Y H:i') : 'ещё не входил' }}
+                </td>
+                <td class="table-actions">
+                    <a class="link-button" href="/users/{{ user.id }}">Изменить</a>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+{% endblock %}

@@ -1,0 +1,27 @@
+# зависимости
+/vendor/
+/node_modules/
+/test-data/
+
+# окружение и секреты
+.env
+.env.local
+
+# данные приложения (БД, ответы, логи, каталоги)
+/data/
+/database/
+/storage/
+
+# кэш и временные файлы
+/tmp/
+*.log
+*.cache
+.phpunit.result.cache
+/.phpunit.cache/
+
+# IDE и ОС
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini

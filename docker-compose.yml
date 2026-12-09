@@ -1,0 +1,29 @@
+name: digestbot
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    env_file:
+      - .env
+    volumes:
+      - ./:/app
+      - vendor:/app/vendor
+      - ./data:/data
+      - ./database:/data/db
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "333:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./public:/app/public:ro
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  vendor:

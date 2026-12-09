@@ -1,0 +1,91 @@
+{% extends 'layout.twig' %}
+
+{% block title %}ИИ боты — {{ app_name }}{% endblock %}
+
+{% block content %}
+    <div class="page-head page-head--row">
+        <div>
+            <h1>ИИ боты</h1>
+            <p class="muted">Каждый бот читает свой каталог, обращается к провайдеру ИИ и отправляет ответ в Telegram.</p>
+        </div>
+        {% if current_user.role == 'admin' %}
+            <a class="button" href="/bots/create">Создать бота</a>
+        {% endif %}
+    </div>
+
+    {% if bots is empty %}
+        <div class="empty">
+            <h2>Ни одного бота</h2>
+            {% if current_user.role == 'admin' %}
+                <p>Начните с создания бота — потом добавите подключения и расписание.</p>
+                <p><a class="button" href="/bots/create">Создать бота</a></p>
+            {% else %}
+                <p>Администратор ещё не создал ни одного бота.</p>
+            {% endif %}
+        </div>
+    {% else %}
+        <div class="table-wrap">
+        <table class="table">
+            <thead>
+            <tr>
+                <th>Название</th>
+                <th>Расписание</th>
+                <th>Провайдер ИИ</th>
+                <th>Telegram</th>
+                <th>Статус</th>
+                <th class="table-actions"></th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for bot in bots %}
+                <tr>
+                    <td>
+                        <a href="/bots/{{ bot.id }}">{{ bot.name }}</a>
+                        <div class="muted small">{{ bot.slug }}</div>
+                    </td>
+                    <td>
+                        {% if bot.schedule_mode == 'cron' %}
+                            {% if bot.schedule_display %}
+                                {{ '%02d:%02d'|format(bot.schedule_display.hour, bot.schedule_display.minute) }}
+                                {% set day_names = {'1': 'пн', '2': 'вт', '3': 'ср', '4': 'чт', '5': 'пт', '6': 'сб', '0': 'вс'} %}
+                                {% for day, name in day_names %}{% if day in bot.schedule_display.days %}{{ name }}{% if not loop.last %} {% endif %}{% endif %}{% endfor %}
+                            {% else %}
+                                прежнее расписание
+                            {% endif %}
+                        {% elseif bot.schedule_mode == 'interval' %}
+                            каждые {{ bot.interval_seconds / 60 }} мин
+                        {% else %}
+                            <span class="muted">только вручную</span>
+                        {% endif %}
+                    </td>
+                    <td class="small">{{ bot.gigachat_credential_name ?: '— не выбран' }}</td>
+                    <td class="small">{{ bot.telegram_credential_name ?: '— не выбран' }}</td>
+                    <td>
+                        <span class="badge {{ bot.enabled ? 'badge--on' : 'badge--off' }}">
+                            {{ bot.enabled ? 'включён' : 'выключен' }}
+                        </span>
+                    </td>
+                    <td class="table-actions">
+                        {% if current_user.role == 'admin' %}
+                            <form method="post" action="/bots/{{ bot.id }}/toggle" class="inline-form">
+                                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                                <button type="submit" class="link-button">{{ bot.enabled ? 'Выключить' : 'Включить' }}</button>
+                            </form>
+                            <form method="post" action="/bots/{{ bot.id }}/duplicate" class="inline-form">
+                                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                                <button type="submit" class="link-button">Копия</button>
+                            </form>
+                            <form method="post" action="/bots/{{ bot.id }}/delete" class="inline-form"
+                                  onsubmit="return confirm('Удалить бота «{{ bot.name|e('js') }}»?');">
+                                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                                <button type="submit" class="link-button link-button--danger">Удалить</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    {% endif %}
+{% endblock %}

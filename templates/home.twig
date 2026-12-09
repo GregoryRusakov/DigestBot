@@ -1,0 +1,64 @@
+{% extends 'layout.twig' %}
+
+{% block title %}Обзор — {{ app_name }}{% endblock %}
+
+{% block content %}
+    <div class="page-head">
+        <h1>Обзор</h1>
+        <p class="muted">ИИ боты читают каталоги, обращаются к провайдеру ИИ для формирования дайджеста и отправляют его в Telegram.</p>
+    </div>
+
+    {% if not migrated %}
+        <div class="notice">
+            <strong>База ещё не готова.</strong>
+            Примените миграции: <code>php bin/migrate.php</code>
+        </div>
+    {% endif %}
+
+    <section class="cards">
+        <a class="card card--link" href="/bots">
+            <span class="card-label">ИИ боты</span>
+            <strong class="card-value">{{ stats.bots }}</strong>
+            <span class="card-hint">активных в системе</span>
+        </a>
+
+        <div class="card">
+            <span class="card-label">Провайдер ИИ за сутки</span>
+            <strong class="card-value">{{ stats.requests_today }}</strong>
+            <span class="card-hint">запросов к модели</span>
+        </div>
+
+        {% if stats.next_run %}
+            <a class="card card--link" href="/bots/{{ stats.next_bot_id }}#schedule">
+                <span class="card-label">Ближайший запуск</span>
+                <span class="card-value card-value--small card-value--regular">{{ stats.next_run|date('d.m.Y H:i', stats.next_timezone) }}</span>
+                <span class="card-hint js-relative" data-timestamp="{{ stats.next_run }}"></span>
+                <span class="card-hint">{{ stats.next_timezone }}</span>
+            </a>
+        {% else %}
+            <div class="card">
+                <span class="card-label">Ближайший запуск</span>
+                <strong class="card-value card-value--small">—</strong>
+                <span class="card-hint">по расписанию</span>
+            </div>
+        {% endif %}
+
+        {% if current_user.role == 'admin' %}<a class="card card--link" href="/journal?category=send&from={{ today }}&to={{ today }}">{% else %}<div class="card">{% endif %}
+            <span class="card-label">Telegram за сутки</span>
+            <strong class="card-value">{{ stats.sends_today }}</strong>
+            <span class="card-hint">сообщений отправлено{% if current_user.role == 'admin' %} · журнал событий{% endif %}</span>
+        {% if current_user.role == 'admin' %}</a>{% else %}</div>{% endif %}
+
+        {% if current_user.role == 'admin' %}<a class="card card--link" href="/credentials#telegram">{% else %}<div class="card">{% endif %}
+            <span class="card-label">Telegram</span>
+            <strong class="card-value">{{ stats.telegram }}</strong>
+            <span class="card-hint">подключений к Telegram</span>
+        {% if current_user.role == 'admin' %}</a>{% else %}</div>{% endif %}
+
+        {% if current_user.role == 'admin' %}<a class="card card--link" href="/credentials#gigachat">{% else %}<div class="card">{% endif %}
+            <span class="card-label">Провайдер ИИ</span>
+            <strong class="card-value">{{ stats.gigachat }}</strong>
+            <span class="card-hint">подключений к провайдерам ИИ</span>
+        {% if current_user.role == 'admin' %}</a>{% else %}</div>{% endif %}
+    </section>
+{% endblock %}

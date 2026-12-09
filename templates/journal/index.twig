@@ -1,0 +1,117 @@
+{% extends 'layout.twig' %}
+
+{% block title %}Журнал — {{ app_name }}{% endblock %}
+
+{% block content %}
+    <div class="page-head">
+        <h1>Журнал</h1>
+        <p class="muted">Кто входил, что менял и что отправлял. Всего записей: {{ total }}.</p>
+    </div>
+
+    <form method="get" action="/journal" class="filters js-autoform">
+        {% if range == 'all' %}<input type="hidden" name="range" value="all">{% endif %}
+        <label class="field field--inline">
+            <span class="field-label">Пользователь</span>
+            <select name="user">
+                <option value="">все</option>
+                {% for user in users %}
+                    <option value="{{ user.id }}" {% if filter_user == user.id %}selected{% endif %}>{{ user.username }}</option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <label class="field field--inline">
+            <span class="field-label">Вид события</span>
+            <select name="category">
+                <option value="all" {% if filter_category == 'all' %}selected{% endif %}>Все</option>
+                <option value="login" {% if filter_category == 'login' %}selected{% endif %}>Вход</option>
+                <option value="change" {% if filter_category == 'change' %}selected{% endif %}>Изменение</option>
+                <option value="ai" {% if filter_category == 'ai' %}selected{% endif %}>Запрос в ИИ</option>
+                <option value="send" {% if filter_category == 'send' %}selected{% endif %}>Отправка в TG</option>
+            </select>
+        </label>
+
+        <label class="field field--inline">
+            <span class="field-label">Период с</span>
+            <input type="date" name="from" value="{{ filter_from }}">
+        </label>
+
+        <label class="field field--inline">
+            <span class="field-label">по</span>
+            <input type="date" name="to" value="{{ filter_to }}">
+        </label>
+    </form>
+
+    {% set base = 'user=' ~ filter_user|url_encode ~ '&category=' ~ filter_category %}
+    <div class="quick-range">
+        <a class="chip {{ range == 'today' ? 'is-active' }}" href="/journal?{{ base }}&from={{ today }}&to={{ today }}">Сегодня</a>
+        <a class="chip {{ range == 'yesterday' ? 'is-active' }}" href="/journal?{{ base }}&from={{ yesterday }}&to={{ yesterday }}">Вчера</a>
+        <a class="chip {{ range == 'week' ? 'is-active' }}" href="/journal?{{ base }}&from={{ week_start }}&to={{ today }}">Эта неделя</a>
+        <a class="chip {{ range == 'month' ? 'is-active' }}" href="/journal?{{ base }}&from={{ month_start }}&to={{ today }}">Этот месяц</a>
+        <a class="chip {{ range == 'all' ? 'is-active' }}" href="/journal?{{ base }}&range=all">Все</a>
+    </div>
+
+    {% if rows is empty %}
+        <div class="empty">
+            <h2>Записей нет</h2>
+            <p>За выбранными условиями ничего не нашлось.</p>
+        </div>
+    {% else %}
+        <div class="table-wrap">
+        <table class="table">
+            <thead>
+            <tr>
+                <th>Время</th>
+                <th>Пользователь</th>
+                <th>Событие</th>
+                <th>Объект</th>
+                <th>IP</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for row in rows %}
+                <tr>
+                    <td class="small">{{ (row.created_at // 1000)|date('d.m.Y H:i:s') }}</td>
+                    <td>{{ row.username ?: 'система' }}</td>
+                    <td>
+                        {{ row.title }}
+                        <span class="badge">{{ row.category }}</span>
+                        {% if row.description %}<div class="small">{{ row.description }}</div>{% endif %}
+                    </td>
+                    <td class="small muted">
+                        {% if row.entity %}
+                            {{ row.entity }}{% if row.entity_id %} · {{ row.entity_id|slice(0, 8) }}{% endif %}
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                    <td class="small muted">{{ row.ip ?: '—' }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+
+        {% if pages > 1 %}
+            {% set query = 'user=' ~ filter_user|url_encode ~ '&category=' ~ filter_category ~ (filter_from is not empty ? '&from=' ~ filter_from ~ '&to=' ~ filter_to : '&range=all') %}
+            <div class="pagination">
+                {% if page > 1 %}
+                    <a class="button button--ghost" href="/journal?{{ query }}&page={{ page - 1 }}">← Назад</a>
+                {% endif %}
+                <span class="muted">Страница {{ page }} из {{ pages }}</span>
+                {% if page < pages %}
+                    <a class="button button--ghost" href="/journal?{{ query }}&page={{ page + 1 }}">Вперёд →</a>
+                {% endif %}
+            </div>
+        {% endif %}
+    {% endif %}
+    <form method="post" action="/journal/clear" class="form-actions" onsubmit="return confirm('Очистить журнал по выбранным пользователю и виду события за всё время?');">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="user" value="{{ filter_user }}">
+        <input type="hidden" name="category" value="{{ filter_category }}">
+        <input type="hidden" name="from" value="{{ filter_from }}">
+        <input type="hidden" name="to" value="{{ filter_to }}">
+        {% if range == 'all' %}<input type="hidden" name="range" value="all">{% endif %}
+        <button type="submit" class="link-button link-button--accent link-button--clear">Очистить журнал</button>
+    </form>
+{% endblock %}

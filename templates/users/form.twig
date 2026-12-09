@@ -1,0 +1,56 @@
+{% extends 'layout.twig' %}
+
+{% block title %}{{ is_new ? 'Новый пользователь' : item.username }} — {{ app_name }}{% endblock %}
+
+{% block content %}
+    <div class="page-head page-head--row">
+        <div>
+            <p class="crumbs"><a href="/users">Пользователи</a> / {{ is_new ? 'новый' : item.username }}</p>
+            <h1>{{ is_new ? 'Новый пользователь' : item.username }}</h1>
+        </div>
+        <a class="button button--ghost" href="/users">К списку</a>
+    </div>
+
+    {% if errors is not empty %}
+        <div class="flash flash--error">
+            <ul class="plain-list">
+                {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <form method="post" action="{{ is_new ? '/users' : '/users/' ~ item.id }}" class="form form--wide">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+
+        <div class="grid-2">
+            <label class="field">
+                <span class="field-label">Логин *</span>
+                <input type="text" name="username" value="{{ item.username }}" maxlength="64" required autocomplete="off">
+            </label>
+            <label class="field">
+                <span class="field-label">Пароль {{ is_new ? '*' : '' }}</span>
+                <input type="password" name="password" value="" autocomplete="new-password"
+                       placeholder="{{ is_new ? 'не короче 8 символов' : 'оставьте пустым, чтобы не менять' }}">
+            </label>
+        </div>
+
+        <div class="grid-2">
+            <label class="field">
+                <span class="field-label">Роль</span>
+                <select name="role">
+                    <option value="user" {% if item.role == 'user' %}selected{% endif %}>пользователь — только просмотр</option>
+                    <option value="admin" {% if item.role == 'admin' %}selected{% endif %}>администратор — полный доступ</option>
+                </select>
+            </label>
+            <label class="field field--checkbox">
+                <input type="checkbox" name="is_active" value="1" {% if item.is_active %}checked{% endif %}>
+                <span>Учётная запись активна</span>
+            </label>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="button">{{ is_new ? 'Создать' : 'Сохранить' }}</button>
+            <a class="button button--ghost" href="/users">Отмена</a>
+        </div>
+    </form>
+{% endblock %}

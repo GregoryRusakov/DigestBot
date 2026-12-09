@@ -1,0 +1,87 @@
+<section class="bot-form tab-panel {% if active_tab == 'journal' %}is-active{% endif %}" data-panel="journal">
+    <p class="muted">События этого бота. Всего записей: {{ journal.total }}.</p>
+
+    <form method="get" action="/bots/{{ bot.id }}#journal" class="filters js-autoform">
+        {% if journal.range == 'all' %}<input type="hidden" name="range" value="all">{% endif %}
+        <label class="field field--inline">
+            <span class="field-label">Пользователь</span>
+            <select name="user">
+                <option value="">Все</option>
+                {% for user in journal.users %}
+                    <option value="{{ user.id }}" {% if journal.filter_user == user.id %}selected{% endif %}>{{ user.username }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="field field--inline">
+            <span class="field-label">Вид события</span>
+            <select name="category">
+                <option value="all" {% if journal.filter_category == 'all' %}selected{% endif %}>Все</option>
+                <option value="login" {% if journal.filter_category == 'login' %}selected{% endif %}>Вход</option>
+                <option value="change" {% if journal.filter_category == 'change' %}selected{% endif %}>Изменение</option>
+                <option value="ai" {% if journal.filter_category == 'ai' %}selected{% endif %}>Запрос в ИИ</option>
+                <option value="send" {% if journal.filter_category == 'send' %}selected{% endif %}>Отправка TG</option>
+            </select>
+        </label>
+        <label class="field field--inline">
+            <span class="field-label">Период с</span>
+            <input type="date" name="from" value="{{ journal.filter_from }}">
+        </label>
+        <label class="field field--inline">
+            <span class="field-label">по</span>
+            <input type="date" name="to" value="{{ journal.filter_to }}">
+        </label>
+    </form>
+
+    {% set base = '/bots/' ~ bot.id|url_encode ~ '?user=' ~ journal.filter_user|url_encode ~ '&category=' ~ journal.filter_category %}
+    <div class="quick-range">
+        <a class="chip {{ journal.range == 'today' ? 'is-active' }}" href="{{ base }}&from={{ journal.today }}&to={{ journal.today }}#journal">Сегодня</a>
+        <a class="chip {{ journal.range == 'yesterday' ? 'is-active' }}" href="{{ base }}&from={{ journal.yesterday }}&to={{ journal.yesterday }}#journal">Вчера</a>
+        <a class="chip {{ journal.range == 'week' ? 'is-active' }}" href="{{ base }}&from={{ journal.week_start }}&to={{ journal.today }}#journal">Эта неделя</a>
+        <a class="chip {{ journal.range == 'month' ? 'is-active' }}" href="{{ base }}&from={{ journal.month_start }}&to={{ journal.today }}#journal">Этот месяц</a>
+        <a class="chip {{ journal.range == 'all' ? 'is-active' }}" href="{{ base }}&range=all#journal">Все</a>
+    </div>
+
+    {% if journal.rows is empty %}
+        <div class="empty">
+            <h2>Записей нет</h2>
+            <p>За выбранный период события не найдены.</p>
+        </div>
+    {% else %}
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Время</th><th>Пользователь</th><th>Событие</th><th>IP</th></tr></thead>
+                <tbody>
+                {% for row in journal.rows %}
+                    <tr>
+                        <td class="small">{{ (row.created_at // 1000)|date('d.m.Y H:i:s') }}</td>
+                        <td>{{ row.username ?: 'система' }}</td>
+                        <td>{{ row.title }} <span class="badge">{{ row.category == 'Отправка в TG' ? 'Отправка TG' : row.category }}</span>{% if row.description %}<div class="small">{{ row.description }}</div>{% endif %}</td>
+                        <td class="small muted">{{ row.ip ?: '—' }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if journal.pages > 1 %}
+            {% set period = journal.filter_from is not empty ? '&from=' ~ journal.filter_from ~ '&to=' ~ journal.filter_to : '&range=all' %}
+            <div class="pagination">
+                {% if journal.page > 1 %}
+                    <a class="button button--ghost" href="{{ base }}{{ period }}&page={{ journal.page - 1 }}#journal">← Назад</a>
+                {% endif %}
+                <span class="muted">Страница {{ journal.page }} из {{ journal.pages }}</span>
+                {% if journal.page < journal.pages %}
+                    <a class="button button--ghost" href="{{ base }}{{ period }}&page={{ journal.page + 1 }}#journal">Вперёд →</a>
+                {% endif %}
+            </div>
+        {% endif %}
+    {% endif %}
+    <form method="post" action="/bots/{{ bot.id|url_encode }}/journal/clear" class="form-actions" onsubmit="return confirm('Очистить журнал этого бота по выбранным пользователю и виду события за всё время?');">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="user" value="{{ journal.filter_user }}">
+        <input type="hidden" name="category" value="{{ journal.filter_category }}">
+        <input type="hidden" name="from" value="{{ journal.filter_from }}">
+        <input type="hidden" name="to" value="{{ journal.filter_to }}">
+        {% if journal.range == 'all' %}<input type="hidden" name="range" value="all">{% endif %}
+        <button type="submit" class="link-button link-button--accent link-button--clear">Очистить журнал</button>
+    </form>
+</section>

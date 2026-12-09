@@ -1,0 +1,610 @@
+{% extends 'layout.twig' %}
+
+{% block title %}{{ is_new ? 'Новый ИИ бот' : bot.name }} — {{ app_name }}{% endblock %}
+
+{% block content %}
+    <div class="page-head page-head--row">
+        <div>
+            <p class="crumbs"><a href="/bots">Боты</a> / {{ is_new ? 'новый' : bot.slug }}</p>
+            <h1>{{ is_new ? 'Новый ИИ бот' : bot.name }}</h1>
+        </div>
+        <div class="page-actions">
+            {% if not is_new and bot.enabled %}
+                <span class="badge badge--on">включён</span>
+            {% elseif not is_new %}
+                <span class="badge badge--off">выключен</span>
+            {% endif %}
+            <a class="button button--ghost" href="/bots">К списку</a>
+        </div>
+    </div>
+
+    {% if errors is not empty %}
+        <div class="flash flash--error">
+            <ul class="plain-list">
+                {% for error in errors %}
+                    <li>{{ error }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <form method="post" action="{{ is_new ? '/bots' : '/bots/' ~ bot.id }}" class="bot-form"
+          data-active-tab="{{ active_tab }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="_tab" value="{{ active_tab }}" id="bot-active-tab">
+
+        {% set tabs_all = [
+            {key: 'general', label: 'Основное'},
+            {key: 'catalog', label: 'Данные для обработки'},
+            {key: 'prompt', label: 'Промпт'},
+            {key: 'gigachat', label: 'Провайдер ИИ'},
+            {key: 'telegram', label: 'Telegram'},
+            {key: 'schedule', label: 'Расписание'}
+        ] %}
+        {# Вкладки с доступными пользователю полями стоят первыми. #}
+        {% set tabs = can_edit
+            ? tabs_all
+            : [tabs_all[2], tabs_all[4], tabs_all[0], tabs_all[1], tabs_all[3], tabs_all[5]] %}
+        {% if journal is not null %}
+            {% set tabs = tabs|merge([{key: 'journal', label: 'Журнал'}]) %}
+        {% endif %}
+
+        <nav class="tabs" role="tablist">
+            {% for tab in tabs %}
+                <button type="button" class="tab {% if active_tab == tab.key %}is-active{% endif %}"
+                        data-tab="{{ tab.key }}">{{ tab.label }}</button>
+            {% endfor %}
+        </nav>
+
+        <section class="tab-panel {% if active_tab == 'general' %}is-active{% endif %}" data-panel="general">
+            <p class="field-hint">ИИ бот читает файлы из указанной папки и отправляет их содержимое провайдеру ИИ вместе с вашим запросом. Полученный ответ бот может сохранить в файл и отправить в Telegram.</p>
+            {% if not can_edit %}
+                <p class="field-hint field-hint--restricted">Для изменения параметров обратитесь к администратору</p>
+            {% endif %}
+            <fieldset class="form-lock" {% if not can_edit %}disabled{% endif %}>
+            <div class="grid-2">
+                <label class="field">
+                    <span class="field-label">Название *</span>
+                    <input type="text" name="name" value="{{ bot.name }}" maxlength="120" required>
+                </label>
+                <label class="field">
+                    <span class="field-label">Идентификатор (slug)</span>
+                    <input type="text" name="slug" value="{{ bot.slug }}" maxlength="120"
+                           placeholder="оставьте пустым — сделаем из названия">
+                </label>
+            </div>
+
+            <label class="field">
+                <span class="field-label">Описание</span>
+                <input type="text" name="description" value="{{ bot.description }}" maxlength="255">
+            </label>
+
+            <div class="grid-2">
+                <label class="field">
+                    <span class="field-label">Часовой пояс</span>
+                    <input type="text" name="timezone" value="{{ bot.timezone }}" placeholder="Asia/Yekaterinburg">
+                </label>
+            </div>
+
+            <label class="field field--checkbox">
+                <input type="checkbox" name="disabled" value="1" {% if not bot.enabled %}checked{% endif %}>
+                <span>Бот отключён</span>
+            </label>
+            </fieldset>
+        </section>
+
+        <section class="tab-panel {% if active_tab == 'catalog' %}is-active{% endif %}" data-panel="catalog">
+            {% if not can_edit %}
+                <p class="field-hint field-hint--restricted">Для изменения параметров обратитесь к администратору</p>
+            {% endif %}
+            <fieldset class="form-lock" {% if not can_edit %}disabled{% endif %}>
+            <label class="field">
+                <span class="field-label">Каталог с файлами для обработки ИИ</span>
+                <input type="text" name="catalog_path" value="{{ bot.catalog_path }}"
+                       placeholder="&lt;путь к каталогу файлами для обработки&gt;">
+                <span class="field-hint">Папка с исходными файлами относительно папки проекта, например test-data/digests. Создайте её заранее и положите туда файлы. Путь должен находиться в одном из разрешённых каталогов, указанных в <code>ALLOWED_ROOTS</code> файла <code>.env</code>.</span>
+            </label>
+
+            <div class="check-field">
+                <label class="field field--checkbox">
+                    <input type="checkbox" name="catalog_new_files_only" value="1" {% if bot.catalog_new_files_only %}checked{% endif %}>
+                    <span>Обрабатывать только новые файлы</span>
+                </label>
+                <p class="field-hint">Брать файлы, изменённые после прошлого успешного запуска бота: одно и то же не уйдёт дважды.</p>
+            </div>
+
+            <div class="grid-3">
+                <label class="field">
+                    <span class="field-label">Маска файлов</span>
+                    <input type="text" name="catalog_include_glob" value="{{ bot.catalog_include_glob }}">
+                    <span class="field-hint">Для поиска файлов в каталоге.</span>
+                </label>
+                <label class="field">
+                    <span class="field-label">Исключить</span>
+                    <input type="text" name="catalog_exclude_glob" value="{{ bot.catalog_exclude_glob }}"
+                           placeholder="*.tmp">
+                </label>
+                <label class="field">
+                    <span class="field-label">Сортировка</span>
+                    <select name="catalog_sort">
+                        <option value="mtime" {% if bot.catalog_sort == 'mtime' %}selected{% endif %}>по дате изменения</option>
+                        <option value="name" {% if bot.catalog_sort == 'name' %}selected{% endif %}>по имени</option>
+                    </select>
+                </label>
+            </div>
+
+            <div class="field field--row">
+                <label class="field-label" for="catalog-max-files">Обрабатывать файлов</label>
+                <input type="number" id="catalog-max-files" name="catalog_max_files"
+                       value="{{ bot.catalog_max_files }}" min="1" step="1" inputmode="numeric" data-numeric="integer" size="10">
+            </div>
+
+            <div class="check-field">
+                <label class="field field--checkbox">
+                    <input type="checkbox" name="catalog_recursive" value="1" {% if bot.catalog_recursive %}checked{% endif %}>
+                    <span>Обходить вложенные каталоги</span>
+                </label>
+                <p class="field-hint">Читать файлы не только в корне каталога, но и во вложенных подкаталогах.</p>
+            </div>
+
+            <div class="check-field">
+                <label class="field field--checkbox">
+                    <input type="checkbox" name="catalog_zip" value="1" {% if bot.catalog_zip %}checked{% endif %}>
+                    <span>Распаковывать zip-файлы</span>
+                </label>
+                <p class="field-hint">Если в каталоге есть zip-файлы, то распаковывать их и анализировать содержимое.</p>
+            </div>
+
+            {% if not is_new %}
+                <div class="form-actions">
+                    <button type="submit" class="button button--ghost"
+                            formaction="/bots/{{ bot.id }}/check-catalog">Проверить каталог</button>
+                </div>
+            {% endif %}
+
+            {% if catalog_result %}
+                <section class="result">
+                    <h2 class="result-title">
+                        Что нашлось в каталоге
+                        <span class="badge">{{ catalog_result.files|length }} файл(ов)</span>
+                        <span class="badge">{{ catalog_result.total_chars }} символов</span>
+                    </h2>
+
+                    {% if catalog_result.error %}
+                        <div class="flash flash--error">{{ catalog_result.error }}</div>
+                    {% endif %}
+
+                    {% if catalog_result.warnings is not empty %}
+                        <ul class="warnings">
+                            {% for warning in catalog_result.warnings %}
+                                <li>{{ warning }}</li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+
+                    {% if catalog_result.files is not empty %}
+                        <div class="table-wrap">
+                        <table class="table table--compact">
+                            <thead>
+                            <tr>
+                                <th>Файл</th>
+                                <th>Байт</th>
+                                <th>Символов</th>
+                                <th>Кодировка</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            {% for file in catalog_result.files %}
+                                <tr>
+                                    <td>{{ file.rel_path }}{% if file.truncated %} <span class="badge badge--warn">обрезан</span>{% endif %}</td>
+                                    <td>{{ file.size }}</td>
+                                    <td>{{ file.chars }}</td>
+                                    <td class="muted small">{{ file.encoding }}</td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                        </div>
+                    {% endif %}
+                </section>
+            {% endif %}
+            </fieldset>
+        </section>
+
+        <section class="tab-panel {% if active_tab == 'telegram' %}is-active{% endif %}" data-panel="telegram">
+            <label class="field">
+                <span class="field-label">Текст до ответа провайдера ИИ</span>
+                <textarea name="telegram_text_before" rows="3">{{ bot.telegram_text_before }}</textarea>
+            </label>
+            <label class="field">
+                <span class="field-label">Текст после ответа провайдера ИИ</span>
+                <textarea name="telegram_text_after" rows="3">{{ bot.telegram_text_after }}</textarea>
+            </label>
+            {% if not can_edit %}
+                <p class="field-hint field-hint--restricted">Для изменения параметров обратитесь к администратору</p>
+            {% endif %}
+            <fieldset class="form-lock" {% if not can_edit %}disabled{% endif %}>
+            <p class="field-hint">
+                Порядок: выберите подключение с токеном бота → сохраните настройки →
+                отправьте тестовое сообщение. Пока боту никто не писал, список чатов будет пуст.
+            </p>
+            <p class="field-hint" data-answer-dir-info {% if bot.answer_dir|trim is empty %}hidden{% endif %}>
+                Каталог ответов на вкладке «Провайдер ИИ»: <strong data-answer-dir-value>{{ bot.answer_dir }}</strong>.
+            </p>
+            <div class="flash flash--error" data-answer-dir-warning {% if bot.answer_dir|trim is not empty %}hidden{% endif %}>
+                Каталог ответов не задан. Укажите его на вкладке «Провайдер ИИ» и сохраните настройки.
+            </div>
+
+            <div class="grid-3">
+                <label class="field">
+                    <span class="field-label">Подключение Telegram</span>
+                    <select name="telegram_credential_id" data-telegram-credential>
+                        <option value="">— не выбрано —</option>
+                        {% for credential in telegram_credentials %}
+                            <option value="{{ credential.id }}" data-bot-username="{{ credential.bot_username }}"
+                                    {% if bot.telegram_credential_id == credential.id %}selected{% endif %}>
+                                {{ credential.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <span class="field-hint">Выберите подключение с токеном Telegram-бота, который будет отправлять сообщения. Подключение создаётся в разделе «Подключения».</span>
+                </label>
+                <label class="field">
+                    <span class="field-label">Формат</span>
+                    <select name="telegram_parse_mode">
+                        <option value="HTML" {% if bot.telegram_parse_mode == 'HTML' and not bot.telegram_markdown_input %}selected{% endif %}>HTML</option>
+                        <option value="MarkdownV2" {% if bot.telegram_parse_mode == 'MarkdownV2' %}selected{% endif %}>MarkdownV2</option>
+                        <option value="MarkdownText" {% if bot.telegram_markdown_input %}selected{% endif %}>Markdown</option>
+                    </select>
+                    <span class="field-hint">Markdown поддерживает жирный текст и курсив со звёздочками или подчёркиваниями. Для HTML и MarkdownV2 текст должен соответствовать выбранному формату Telegram.</span>
+                </label>
+                <label class="field">
+                    <span class="field-label">Тема (thread_id)</span>
+                    <input type="number" name="telegram_thread_id" value="{{ bot.telegram_thread_id }}"
+                           placeholder="необязательно">
+                    <span class="field-hint">
+                        Нужна только для супергрупп с темами (Topics). Номер темы виден в ссылке на сообщение:
+                        <code>t.me/c/…/<i>номер</i></code>. В личном чате и в группе без тем оставьте пустым.
+                        Одна тема применяется ко всем указанным получателям.
+                    </span>
+                </label>
+            </div>
+
+            <div class="grid-2">
+                <label class="field">
+                    <span class="field-label">Получатель (номер chat_id)</span>
+                    <input type="text" name="telegram_chat_id" value="{{ bot.telegram_chat_id }}"
+                           placeholder="123456789, -1001234567890">
+                    <span class="field-hint">
+                        Можно указать несколько chat_id через запятую, в том числе id групп Telegram.
+                        Чтобы отправлять сообщения в группу, добавьте в неё бота и разрешите ему писать.
+                        Не знаете chat_id? Напишите боту в Telegram<span data-telegram-name></span> любое слово, оставьте поле пустым и отправьте тестовое сообщение — бот найдёт чат и подставит id сам.
+                    </span>
+                </label>
+                <label class="field">
+                    <span class="field-label">Режим отправки</span>
+                    <select name="telegram_send_mode">
+                        <option value="auto" {% if bot.telegram_send_mode == 'auto' %}selected{% endif %}>авто</option>
+                        <option value="text" {% if bot.telegram_send_mode == 'text' %}selected{% endif %}>текстом</option>
+                        <option value="document" {% if bot.telegram_send_mode == 'document' %}selected{% endif %}>файлом</option>
+                    </select>
+                    <span class="field-hint">
+                        <strong>авто</strong> — короткий ответ текстом, а длиннее 4096 символов — файлом .txt;<br>
+                        <strong>текстом</strong> — всегда сообщением, длинный разбивается на части;<br>
+                        <strong>файлом</strong> — всегда документ .txt, удобно для больших дайджестов.
+                    </span>
+                </label>
+            </div>
+            </fieldset>
+
+            {% if not is_new %}
+                <div class="form-actions">
+                    <button type="submit" class="link-button link-button--accent"
+                            formaction="/bots/{{ bot.id }}/check-telegram">Отправить тестовое сообщение получателям (chat_id)</button>
+                </div>
+                <p class="field-hint">Проверяет токен и отправляет пробное сообщение каждому указанному chat_id.</p>
+                <div class="form-actions">
+                    <button type="submit" class="button button--ghost"
+                            formaction="/bots/{{ bot.id }}/send-digest">Отправить последний дайджест</button>
+                    <button type="submit" class="button button--ghost"
+                            formaction="/bots/{{ bot.id }}/run"
+                            onclick="return confirm('Выполнить бота сейчас?\n\nБудут собраны файлы каталога, сформирован запрос к провайдеру ИИ и выполнен запуск.');">Выполнить сейчас</button>
+                </div>
+            {% endif %}
+
+            {% if run_result and active_tab == 'telegram' %}
+                <section class="result">
+                    <h2 class="result-title">Ответ провайдера ИИ
+                        {% if run_result.ok %}
+                            <span class="badge">{{ run_result.model }}</span>
+                            <span class="badge">{{ run_result.tokens }} токенов</span>
+                            <span class="badge">{{ run_result.seconds }} с</span>
+                        {% endif %}
+                    </h2>
+                    {% if run_result.error %}<div class="flash flash--error">{{ run_result.error }}</div>{% endif %}
+                    {% if run_result.save_error %}<div class="flash flash--error">{{ run_result.save_error }}</div>{% endif %}
+                    {% if run_result.save_notice %}<p class="field-hint">{{ run_result.save_notice }}</p>{% endif %}
+                    {% if run_result.answer %}
+                        {% if run_result.truncated %}<p class="field-hint">Ответ обрезан до указанного числа символов.</p>{% endif %}
+                        <div class="result-label">Что ответила модель</div>
+                        <pre class="preview">{{ run_result.answer }}</pre>
+                    {% endif %}
+                </section>
+            {% endif %}
+
+            {% if telegram_digest %}
+                {% if telegram_digest.error %}
+                    <div class="flash flash--error">{{ telegram_digest.error }}</div>
+                {% elseif telegram_digest.notice %}
+                    <div class="flash flash--info">{{ telegram_digest.notice }}</div>
+                {% endif %}
+            {% endif %}
+
+            {% if telegram_check %}
+                <section class="result">
+                    <h2 class="result-title">
+                        Проверка Telegram
+                        {% if telegram_check.ok %}
+                            <span class="badge badge--on">бот на связи</span>
+                        {% endif %}
+                        {% if telegram_check.sent %}
+                            <span class="badge">сообщение доставлено</span>
+                        {% endif %}
+                    </h2>
+
+                    {% if telegram_check.error %}
+                        <div class="flash flash--error">{{ telegram_check.error }}</div>
+                    {% endif %}
+
+                    {% if telegram_check.notice %}
+                        <p>{{ telegram_check.notice }}</p>
+                    {% endif %}
+
+                    {% if telegram_check.bot %}
+                        <p class="muted small">
+                            Бот: {{ telegram_check.bot.name }}
+                            {% if telegram_check.bot.username %}@{{ telegram_check.bot.username }}{% endif %}
+                        </p>
+                    {% endif %}
+
+                    {% if telegram_check.chats is not empty %}
+                        <div class="table-wrap">
+                            <table class="table table--compact">
+                                <thead>
+                                <tr>
+                                    <th>chat_id</th>
+                                    <th>Название</th>
+                                    <th>Тип</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                {% for chat in telegram_check.chats %}
+                                    <tr>
+                                        <td><code>{{ chat.id }}</code></td>
+                                        <td>{{ chat.title }}</td>
+                                        <td class="muted small">{{ chat.type }}</td>
+                                    </tr>
+                                {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="field-hint">
+                            chat_id группы начинается с «-». Впишите нужные id в поле «Получатель» выше.
+                        </p>
+                    {% endif %}
+                </section>
+            {% endif %}
+        </section>
+
+        <section class="tab-panel {% if active_tab == 'gigachat' %}is-active{% endif %}" data-panel="gigachat">
+            {% if not can_edit %}
+                <p class="field-hint field-hint--restricted">Для изменения параметров обратитесь к администратору</p>
+            {% endif %}
+            <fieldset class="form-lock" {% if not can_edit %}disabled{% endif %}>
+            <div class="grid-2">
+            <label class="field">
+                <span class="field-label">Подключение провайдера ИИ</span>
+                <select name="gigachat_credential_id">
+                    <option value="">— не выбрано —</option>
+                    {% for credential in gigachat_credentials %}
+                        <option value="{{ credential.id }}"
+                                {% if bot.gigachat_credential_id == credential.id %}selected{% endif %}>
+                            {{ credential.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+                <span class="field-hint">Ключи, модель и максимум токенов задаются в разделе <a href="/credentials">Подключения</a>.</span>
+            </label>
+            </div>
+
+            <label class="field">
+                <span class="field-label">Каталог ответов</span>
+                <input type="text" name="answer_dir" value="{{ bot.answer_dir }}" placeholder="&lt;путь к каталогу с ответами провайдера ИИ&gt;">
+                <span class="field-hint">Существующая папка относительно папки проекта, например test-data/answers. Ответ будет сохранён в неё после запуска.</span>
+            </label>
+
+            </fieldset>
+        </section>
+
+        <section class="tab-panel {% if active_tab == 'prompt' %}is-active{% endif %}" data-panel="prompt">
+            <label class="field">
+                <span class="field-label">Промпт-шаблон</span>
+                <textarea name="prompt_template" id="prompt-template" rows="12"
+                          placeholder="{{ '{{files.content}}' }}">{{ bot.prompt_template }}</textarea>
+                <div class="prompt-vars">
+                    <span class="field-label">Переменные — нажмите, чтобы вставить в текст</span>
+                    <div class="prompt-vars-list">
+                        <button type="button" class="var-chip" data-var="{{ '{{bot.name}}' }}">{{ '{{bot.name}}' }}</button>
+                        <button type="button" class="var-chip" data-var="{{ '{{run.datetime}}' }}">{{ '{{run.datetime}}' }}</button>
+                        <button type="button" class="var-chip" data-var="{{ '{{catalog.path}}' }}">{{ '{{catalog.path}}' }}</button>
+                        <button type="button" class="var-chip" data-var="{{ '{{files.count}}' }}">{{ '{{files.count}}' }}</button>
+                        <button type="button" class="var-chip" data-var="{{ '{{files.list}}' }}">{{ '{{files.list}}' }}</button>
+                        <button type="button" class="var-chip" data-var="{{ '{{files.content}}' }}">{{ '{{files.content}}' }}</button>
+                    </div>
+                    <div class="prompt-vars-list">
+                        <button type="button" class="link-button prompt-example-link" id="prompt-example">Пример (подробный)</button>
+                        <button type="button" class="link-button prompt-example-link" id="prompt-example-short">Пример (краткий)</button>
+                    </div>
+                </div>
+            </label>
+
+            <label class="field">
+                <span class="field-label">Системный промпт (необязательно)</span>
+                <textarea name="system_prompt" id="system-prompt" rows="4">{{ bot.system_prompt }}</textarea>
+            </label>
+
+            <div class="grid-2">
+                <label class="field">
+                    <span class="field-label">Максимум символов в запросе</span>
+                    <input type="number" name="catalog_max_chars" value="{{ bot.catalog_max_chars }}" min="1000" step="1" inputmode="numeric" data-numeric="integer">
+                    <span class="field-hint">
+                        Весь текст, уходящий провайдеру ИИ (файлы, промпт-шаблон и системный промпт),
+                        обрезается до этого числа символов.
+                    </span>
+                </label>
+                <label class="field">
+                    <span class="field-label">Максимум символов в ответе</span>
+                    <input type="number" name="answer_max_chars" value="{{ bot.answer_max_chars }}" min="1" step="1" inputmode="numeric" data-numeric="integer">
+                    <span class="field-hint">Ответ длиннее указанного числа символов будет обрезан. Оставьте поле пустым, чтобы не обрезать ответ.</span>
+                </label>
+            </div>
+
+            {% if run_result %}
+                <section class="result">
+                    <h2 class="result-title">
+                        Ответ провайдера ИИ
+                        {% if run_result.ok %}
+                            <span class="badge">{{ run_result.model }}</span>
+                            <span class="badge">{{ run_result.tokens }} токенов</span>
+                            <span class="badge">{{ run_result.seconds }} с</span>
+                        {% endif %}
+                    </h2>
+
+                    {% if run_result.error %}
+                        <div class="flash flash--error">{{ run_result.error }}</div>
+                    {% endif %}
+
+                    {% if run_result.save_error %}
+                        <div class="flash flash--error">{{ run_result.save_error }}</div>
+                    {% endif %}
+                    {% if run_result.save_notice %}
+                        <p class="field-hint">{{ run_result.save_notice }}</p>
+                    {% endif %}
+
+                    {% if run_result.answer %}
+                        {% if run_result.truncated %}
+                            <p class="field-hint">Ответ обрезан до указанного числа символов.</p>
+                        {% endif %}
+                        <div class="result-label">Что ответила модель</div>
+                        <pre class="preview">{{ run_result.answer }}</pre>
+                    {% endif %}
+                </section>
+            {% endif %}
+
+            {% if prompt_preview %}
+                <section class="result">
+                    <h2 class="result-title">
+                        Отправленный провайдеру ИИ промпт
+                        <span class="badge">{{ prompt_preview.chars }} символов</span>
+                    </h2>
+
+                    {% if prompt_preview.system is not empty %}
+                        <div class="result-label">Системное сообщение</div>
+                        <pre class="preview">{{ prompt_preview.system }}</pre>
+                    {% endif %}
+
+                    <div class="result-label">Пользовательское сообщение</div>
+                    <pre class="preview">{{ prompt_preview.user }}</pre>
+                </section>
+            {% endif %}
+        </section>
+
+        <section class="tab-panel {% if active_tab == 'schedule' %}is-active{% endif %}" data-panel="schedule">
+            {% if not can_edit %}
+                <p class="field-hint field-hint--restricted">Для изменения параметров обратитесь к администратору</p>
+            {% endif %}
+            <fieldset class="form-lock" {% if not can_edit %}disabled{% endif %}>
+            <div class="grid-3">
+                <label class="field">
+                    <span class="field-label">Режим</span>
+                    <select name="schedule_mode" data-schedule-mode>
+                        <option value="manual" {% if bot.schedule_mode == 'manual' %}selected{% endif %}>Только вручную</option>
+                        <option value="cron" {% if bot.schedule_mode == 'cron' %}selected{% endif %}>По расписанию</option>
+                        <option value="interval" {% if bot.schedule_mode == 'interval' %}selected{% endif %}>Интервал</option>
+                    </select>
+                </label>
+                <label class="field" data-schedule-field="interval" {% if bot.schedule_mode != 'interval' %}hidden{% endif %}>
+                    <span class="field-label">Интервал, минут</span>
+                    <input type="number" name="interval_minutes" value="{{ bot.interval_minutes is defined ? bot.interval_minutes : (bot.interval_seconds is not empty ? bot.interval_seconds / 60 : '') }}" min="5" step="1" inputmode="numeric" data-numeric="integer"
+                           placeholder="5" {% if bot.schedule_mode != 'interval' %}disabled{% endif %}>
+                </label>
+            </div>
+
+            <div data-schedule-field="cron" {% if bot.schedule_mode != 'cron' %}hidden{% endif %}>
+                {% if schedule is null and bot.schedule_mode == 'cron' %}
+                    <p class="field-hint">Сохранено прежнее расписание, которое нельзя отобразить в этой форме. Чтобы заменить его, укажите время и дни недели.</p>
+                {% endif %}
+                <div class="schedule-fields">
+                <div class="schedule-time">
+                    <label class="field">
+                        <span class="field-label">Часы</span>
+                        <input type="number" name="schedule_hour" value="{{ schedule.hour|default('') }}" min="0" max="23" step="1" inputmode="numeric" data-numeric="integer" data-limit-range>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">Минуты</span>
+                        <input type="number" name="schedule_minute" value="{{ schedule.minute|default('') }}" min="0" max="59" step="1" inputmode="numeric" data-numeric="integer" data-limit-range>
+                    </label>
+                </div>
+                <fieldset class="form-lock">
+                    <legend class="field-label">Дни недели</legend>
+                    <div class="schedule-days">
+                    {% for day in [{id: '1', name: 'Пн.', full: 'Понедельник'}, {id: '2', name: 'Вт.', full: 'Вторник'}, {id: '3', name: 'Ср.', full: 'Среда'}, {id: '4', name: 'Чт.', full: 'Четверг'}, {id: '5', name: 'Пт.', full: 'Пятница'}, {id: '6', name: 'Сб.', full: 'Суббота'}, {id: '0', name: 'Вс.', full: 'Воскресенье'}] %}
+                        <label class="field field--checkbox">
+                            <input type="checkbox" name="schedule_days[]" value="{{ day.id }}" aria-label="{{ day.full }}" {% if day.id in schedule.days|default([]) %}checked{% endif %}>
+                            <span>{{ day.name }}</span>
+                        </label>
+                    {% endfor %}
+                    </div>
+                </fieldset>
+                </div>
+                <p class="field-hint">Время указано в часовом поясе бота. Проверка выполняется каждые пять минут, поэтому запуск может задержаться до пяти минут.</p>
+            </div>
+
+            <div class="field-hint" data-schedule-hint="manual" {% if bot.schedule_mode != 'manual' %}hidden{% endif %}>
+                <strong>Только вручную.</strong> Расписание не действует: бот запускается кнопкой «Выполнить сейчас» (закладка «Промпт»).
+                Удобно для проверки настроек и редких прогонов.
+            </div>
+            <div class="field-hint" data-schedule-hint="cron" {% if bot.schedule_mode != 'cron' %}hidden{% endif %}>
+                <strong>По расписанию.</strong> Укажите время и отметьте дни запуска.
+            </div>
+            <div class="field-hint" data-schedule-hint="interval" {% if bot.schedule_mode != 'interval' %}hidden{% endif %}>
+                <strong>Интервал.</strong> Следующий запуск через указанное число минут после предыдущего, минимум 5 минут.
+                <code>60</code> — раз в час, <code>1440</code> — раз в сутки.
+                Если прежний интервал меньше 5 минут или не равен целому числу минут, укажите новое значение перед сохранением.
+            </div>
+
+            <div data-schedule-cron-info {% if bot.schedule_mode == 'manual' %}hidden{% endif %}>
+                <p class="field-hint">Для автоматического запуска и работы по интервалу добавьте одну запись в crontab пользователя веб-сервера на VPS, например через <code>sudo crontab -u www-data -e</code>:</p>
+                <code class="schedule-cron-example">*/5 * * * * cd /var/www/digestbot.analitica-ai.ru &amp;&amp; /usr/bin/php8.3 bin/schedule.php &gt;&gt; /var/www/digestbot.analitica-ai.ru/var/scheduler.log 2&gt;&amp;1</code>
+                <p class="field-hint">При необходимости замените пути и версию PHP. Каталог журнала, база и каталог блокировок должны быть доступны на запись пользователю веб-сервера.</p>
+            </div>
+            </fieldset>
+        </section>
+
+        <div class="form-actions" data-hide-on-tab="journal">
+            {% if not is_new and can_edit %}
+                <button type="submit" class="button button--ghost" data-tab-only="prompt"
+                        {% if active_tab != 'prompt' %}hidden{% endif %}
+                        formaction="/bots/{{ bot.id }}/run"
+                        onclick="return confirm('Выполнить бота сейчас?\n\nБудут собраны файлы каталога, сформирован запрос к провайдеру ИИ и выполнен запуск.');">
+                    Выполнить сейчас
+                </button>
+            {% endif %}
+            <button type="submit" class="button">{{ is_new ? 'Создать бота' : 'Сохранить изменения' }}</button>
+            <a class="button button--ghost" href="/bots">Отмена</a>
+        </div>
+    </form>
+    {% if journal is not null %}
+        {% include 'bots/journal.twig' with {journal: journal, bot: bot, active_tab: active_tab} only %}
+    {% endif %}
+{% endblock %}

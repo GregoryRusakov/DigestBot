@@ -1,0 +1,29 @@
+{% extends 'layout.twig' %}
+
+{% block title %}Вход — {{ app_name }}{% endblock %}
+
+{% block content %}
+    <div class="auth">
+        <h1>Вход</h1>
+        <p class="muted">Управление ботами доступно только после входа.</p>
+
+        <form method="post" action="/login" class="form">
+            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+            {% if next is not empty %}
+                <input type="hidden" name="next" value="{{ next }}">
+            {% endif %}
+
+            <label class="field">
+                <span class="field-label">Логин</span>
+                <input type="text" name="username" autocomplete="username" required autofocus>
+            </label>
+
+            <label class="field">
+                <span class="field-label">Пароль</span>
+                <input type="password" name="password" autocomplete="current-password" required>
+            </label>
+
+            <button type="submit" class="button">Войти</button>
+        </form>
+    </div>
+{% endblock %}
