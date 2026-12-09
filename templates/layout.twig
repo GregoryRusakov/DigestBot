@@ -19,11 +19,11 @@
         {% if current_user %}
             <nav class="side-nav">
                 <a href="/" class="side-link {{ current_page == 'home' ? 'active' }}">Обзор</a>
-                <a href="/bots" class="side-link {{ current_page == 'bots' ? 'active' }}">ИИ боты</a>
+                <a href="/bots" class="side-link {{ current_page == 'bots' ? 'active' }}">Мои ИИ боты</a>
                 <a href="/credentials" class="side-link {{ current_page == 'credentials' ? 'active' }}">Подключения</a>
                 {% if current_user.role == 'admin' %}
-                    <a href="/journal" class="side-link {{ current_page == 'journal' ? 'active' }}">Журнал</a>
                     <a href="/users" class="side-link {{ current_page == 'users' ? 'active' }}">Пользователи</a>
+                    <a href="/journal" class="side-link {{ current_page == 'journal' ? 'active' }}">Журнал</a>
                 {% endif %}
             </nav>
 

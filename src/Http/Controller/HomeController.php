@@ -7,6 +7,7 @@ namespace DigestBot\Http\Controller;
 use DateTimeImmutable;
 use DateTimeZone;
 use DigestBot\Repository\UsageRepository;
+use DigestBot\Security\Auth;
 use DigestBot\Service\Schedule\ScheduleCalculator;
 use PDO;
 use PDOException;
@@ -20,6 +21,7 @@ final class HomeController
     public function __construct(
         private readonly PDO $pdo,
         private readonly Twig $twig,
+        private readonly Auth $auth,
     ) {
     }
 
@@ -42,15 +44,20 @@ final class HomeController
         $dayEnd = $today->modify('+1 day')->getTimestamp() * 1000;
 
         try {
-            $stats['bots'] = (int) $this->pdo
-                ->query('SELECT COUNT(*) FROM bots WHERE deleted_at IS NULL')
-                ->fetchColumn();
+            $ownerId = $this->auth->isAdmin() ? null : (string) ($this->auth->user()['id'] ?? '');
+            $ownerFilter = $ownerId === null ? '' : ' AND owner_id = :owner_id';
+            $parameters = $ownerId === null ? [] : ['owner_id' => $ownerId];
+            $statement = $this->pdo->prepare('SELECT COUNT(*) FROM bots WHERE deleted_at IS NULL' . $ownerFilter);
+            $statement->execute($parameters);
+            $stats['bots'] = (int) $statement->fetchColumn();
 
             $usage = (new UsageRepository($this->pdo))->countBetween($dayStart, $dayEnd);
             $stats['requests_today'] = $usage['gigachat_request'];
             $stats['sends_today'] = $usage['telegram_message'];
 
-            $bots = $this->pdo->query("SELECT * FROM bots WHERE enabled = 1 AND deleted_at IS NULL AND schedule_mode IN ('cron', 'interval')")->fetchAll();
+            $statement = $this->pdo->prepare("SELECT * FROM bots WHERE enabled = 1 AND deleted_at IS NULL AND schedule_mode IN ('cron', 'interval')" . $ownerFilter);
+            $statement->execute($parameters);
+            $bots = $statement->fetchAll();
             $calculator = new ScheduleCalculator($this->pdo);
             $now = new DateTimeImmutable();
             foreach ($bots as $bot) {

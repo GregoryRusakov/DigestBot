@@ -120,6 +120,12 @@ final class UserRepository
         return $this->pdo->query('SELECT * FROM users ORDER BY username')->fetchAll();
     }
 
+    /** @return list<array<string, mixed>> */
+    public function ownerOptions(): array
+    {
+        return $this->pdo->query('SELECT id, username, is_active FROM users ORDER BY username')->fetchAll();
+    }
+
     public function countAdmins(): int
     {
         return (int) $this->pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1")->fetchColumn();

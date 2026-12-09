@@ -10,7 +10,7 @@ use Ramsey\Uuid\Uuid;
 final class BotRepository
 {
     public const FIELDS = [
-        'name', 'slug', 'description', 'enabled', 'timezone',
+        'name', 'slug', 'description', 'enabled', 'timezone', 'owner_id',
         'gigachat_credential_id', 'gigachat_model', 'gigachat_temperature', 'gigachat_max_tokens', 'answer_max_chars',
         'system_prompt', 'prompt_template',
         'catalog_path', 'catalog_recursive', 'catalog_include_glob', 'catalog_exclude_glob',
@@ -25,10 +25,12 @@ final class BotRepository
 
     private const SELECT = 'SELECT b.*, b.timezone AS answer_timezone,
             gc.name AS gigachat_credential_name,
-            tc.name AS telegram_credential_name
+            tc.name AS telegram_credential_name,
+            owner.username AS owner_name
         FROM bots b
         LEFT JOIN credentials gc ON gc.id = b.gigachat_credential_id
-        LEFT JOIN credentials tc ON tc.id = b.telegram_credential_id';
+        LEFT JOIN credentials tc ON tc.id = b.telegram_credential_id
+        LEFT JOIN users owner ON owner.id = b.owner_id';
 
     public function __construct(private readonly PDO $pdo)
     {
@@ -42,6 +44,15 @@ final class BotRepository
         return $this->pdo
             ->query(self::SELECT . ' WHERE b.deleted_at IS NULL ORDER BY b.name')
             ->fetchAll();
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function allForOwner(string $ownerId): array
+    {
+        $statement = $this->pdo->prepare(self::SELECT . ' WHERE b.deleted_at IS NULL AND b.owner_id = ? ORDER BY b.name');
+        $statement->execute([$ownerId]);
+
+        return $statement->fetchAll();
     }
 
     /**

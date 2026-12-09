@@ -692,6 +692,15 @@ a.button {
     margin-left: 10px;
 }
 
+.table-actions.bot-actions form {
+    display: block;
+    margin-left: 0;
+}
+
+.table-actions.bot-actions form + form {
+    margin-top: 8px;
+}
+
 .small {
     font-size: 13px;
 }

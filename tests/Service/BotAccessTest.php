@@ -7,6 +7,7 @@ namespace DigestBot\Tests\Service;
 use DI\Container;
 use DigestBot\Http\Controller\AuditController;
 use DigestBot\Http\Controller\BotController;
+use DigestBot\Http\Controller\HomeController;
 use DigestBot\Http\Middleware\AdminMiddleware;
 use DigestBot\Http\Middleware\AuthMiddleware;
 use DigestBot\Http\Middleware\GuestMiddleware;
@@ -50,6 +51,105 @@ final class BotAccessTest extends TestCase
     {
         $_SESSION = $this->previousSession;
         parent::tearDown();
+    }
+
+    public function testMigrationAssignsExistingBotsToFirstCreatedAdministrator(): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
+            if (basename($migration) === '0013_bot_owner.sql') {
+                break;
+            }
+            $pdo->exec((string) file_get_contents($migration));
+        }
+        $pdo->exec("INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES
+            ('later', 'later', 'hash', 'admin', 20, 20), ('first', 'first', 'hash', 'admin', 10, 10),
+            ('user', 'user', 'hash', 'user', 1, 1)");
+        $pdo->exec("INSERT INTO bots (id, slug, name, created_at, updated_at) VALUES
+            ('one', 'one', 'Один', 1, 1), ('two', 'two', 'Два', 1, 1)");
+        $pdo->exec((string) file_get_contents(dirname(__DIR__, 2) . '/migrations/0013_bot_owner.sql'));
+
+        self::assertSame(['first', 'first'], $pdo->query('SELECT owner_id FROM bots ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    public function testOwnerCanBeChangedOnlyByAdministratorAndAppearsInList(): void
+    {
+        $pdo = $this->database();
+        $pdo->exec("INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES ('other', 'owner-two', 'hash', 'user', 2, 2)");
+        $factory = new ServerRequestFactory();
+        $responses = new ResponseFactory();
+        $body = [
+            '_tab' => 'general', 'name' => 'Бот', 'slug' => 'digest-test', 'timezone' => 'UTC',
+            'schedule_mode' => 'manual', 'catalog_max_chars' => '60000', 'owner_id' => 'other',
+        ];
+        $admin = $this->controller($pdo, 'admin');
+        $html = (string) $admin->show($factory->createServerRequest('GET', '/bots/bot'), $responses->createResponse(), ['id' => 'bot'])->getBody();
+        self::assertStringContainsString('name="owner_id" required', $html);
+        self::assertStringNotContainsString('— не выбран —</option>', $html);
+
+        $user = $this->controller($pdo, 'user');
+        $html = (string) $user->show($factory->createServerRequest('GET', '/bots/bot'), $responses->createResponse(), ['id' => 'bot'])->getBody();
+        self::assertStringContainsString('name="owner_id" disabled', $html);
+        self::assertSame(302, $user->update($factory->createServerRequest('POST', '/bots/bot')->withParsedBody($body), $responses->createResponse(), ['id' => 'bot'])->getStatusCode());
+        self::assertSame('user', $pdo->query("SELECT owner_id FROM bots WHERE id = 'bot'")->fetchColumn());
+        self::assertSame(302, $admin->update($factory->createServerRequest('POST', '/bots/bot')->withParsedBody($body), $responses->createResponse(), ['id' => 'bot'])->getStatusCode());
+        self::assertSame('other', $pdo->query("SELECT owner_id FROM bots WHERE id = 'bot'")->fetchColumn());
+        $html = (string) $admin->index($factory->createServerRequest('GET', '/bots'), $responses->createResponse())->getBody();
+        self::assertStringContainsString('Мои ИИ боты', $html);
+        self::assertStringContainsString('<th>Владелец</th>', $html);
+        self::assertStringContainsString('owner-two', $html);
+
+        $body['owner_id'] = 'missing-user';
+        $html = (string) $admin->update($factory->createServerRequest('POST', '/bots/bot')->withParsedBody($body), $responses->createResponse(), ['id' => 'bot'])->getBody();
+        self::assertStringContainsString('Выберите существующего владельца бота', $html);
+        self::assertSame('other', $pdo->query("SELECT owner_id FROM bots WHERE id = 'bot'")->fetchColumn());
+    }
+
+    public function testUserSeesOnlyOwnedBotsAndCannotAccessOthersByUrl(): void
+    {
+        $pdo = $this->database();
+        $pdo->exec("INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES ('other', 'owner-two', 'hash', 'user', 2, 2)");
+        $now = time() * 1000;
+        $pdo->exec("UPDATE bots SET name = 'Мой бот', schedule_mode = 'interval', interval_seconds = 3600, created_at = $now WHERE id = 'bot'");
+        $pdo->exec("INSERT INTO bots (id, slug, name, created_at, updated_at, owner_id, schedule_mode, interval_seconds) VALUES ('other-bot', 'other-bot', 'Чужой бот', $now, $now, 'other', 'interval', 600)");
+        $controller = $this->controller($pdo, 'user');
+        $audit = new AuditRepository($pdo);
+        $session = new Session(['path' => '/tmp', 'lifetime' => 3600], ['url' => 'http://localhost']);
+        $auth = new Auth(new UserRepository($pdo), $audit, $session);
+        $auth->login(['id' => 'user', 'username' => 'user', 'role' => 'user']);
+        $container = new Container();
+        $container->set(GuestMiddleware::class, new GuestMiddleware($auth));
+        $container->set(AuthMiddleware::class, new AuthMiddleware($auth, $session));
+        $container->set(AdminMiddleware::class, new AdminMiddleware($auth));
+        $container->set(BotController::class, $controller);
+        $app = AppFactory::createFromContainer($container);
+        (require dirname(__DIR__, 2) . '/config/routes.php')($app, $container);
+        $app->addRoutingMiddleware();
+        $app->addErrorMiddleware(false, false, false);
+        $factory = new ServerRequestFactory();
+        $html = (string) $app->handle($factory->createServerRequest('GET', '/bots'))->getBody();
+        self::assertStringContainsString('Мой бот', $html);
+        self::assertStringNotContainsString('Чужой бот', $html);
+        self::assertSame(200, $app->handle($factory->createServerRequest('GET', '/bots/bot'))->getStatusCode());
+        self::assertSame(404, $app->handle($factory->createServerRequest('GET', '/bots/other-bot'))->getStatusCode());
+        foreach (['', '/check-catalog', '/run', '/check-telegram', '/send-digest'] as $action) {
+            self::assertSame(404, $app->handle($factory->createServerRequest('POST', '/bots/other-bot' . $action))->getStatusCode(), $action);
+        }
+
+        $twig = Twig::create(dirname(__DIR__, 2) . '/templates');
+        $twig->getEnvironment()->addGlobal('current_user', ['id' => 'user', 'username' => 'user', 'role' => 'user']);
+        $home = new HomeController($pdo, $twig, $auth);
+        $html = (string) $home($factory->createServerRequest('GET', '/'), (new ResponseFactory())->createResponse())->getBody();
+        self::assertMatchesRegularExpression('/Мои ИИ боты\s*<\/span>\s*<strong class="card-value">1<\/strong>/u', $html);
+        self::assertStringContainsString('href="/bots/bot#schedule"', $html);
+        self::assertStringNotContainsString('other-bot', $html);
+
+        $admin = $this->controller($pdo, 'admin');
+        $html = (string) $admin->index($factory->createServerRequest('GET', '/bots'), (new ResponseFactory())->createResponse())->getBody();
+        self::assertStringContainsString('Мой бот', $html);
+        self::assertStringContainsString('Чужой бот', $html);
     }
 
     public function testUserCanSaveAllowedSettingsButCannotChangeProtectedSettings(): void
@@ -200,6 +300,7 @@ final class BotAccessTest extends TestCase
             'schedule_mode' => 'manual', 'catalog_max_chars' => '60000',
         ]);
         self::assertSame(302, $controller->store($request, $responses->createResponse())->getStatusCode());
+        self::assertSame('user', $pdo->query("SELECT owner_id FROM bots WHERE slug = 'new-bot'")->fetchColumn());
         self::assertSame(1, (int) $pdo->query("SELECT telegram_markdown_input FROM bots WHERE slug = 'new-bot'")->fetchColumn());
         self::assertSame(0, (int) $pdo->query("SELECT telegram_markdown_input FROM bots WHERE id = 'bot'")->fetchColumn());
     }
@@ -457,8 +558,8 @@ final class BotAccessTest extends TestCase
             $pdo->exec((string) file_get_contents($migration));
         }
         $pdo->exec("INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES ('user', 'user', 'hash', 'user', 1, 1)");
-        $pdo->exec("INSERT INTO bots (id, slug, name, created_at, updated_at, schedule_mode, cron_expr, interval_seconds, telegram_chat_id, answer_dir)
-            VALUES ('bot', 'digest-test', 'Бот', 1, 1, 'cron', '30 9 * * 1,2', 3600, 'старый чат', 'старый каталог')");
+        $pdo->exec("INSERT INTO bots (id, slug, name, created_at, updated_at, schedule_mode, cron_expr, interval_seconds, telegram_chat_id, answer_dir, owner_id)
+            VALUES ('bot', 'digest-test', 'Бот', 1, 1, 'cron', '30 9 * * 1,2', 3600, 'старый чат', 'старый каталог', 'user')");
         return $pdo;
     }
 
@@ -474,7 +575,7 @@ final class BotAccessTest extends TestCase
         return new BotController(
             new BotRepository($pdo), new CredentialRepository($pdo, new Crypto(str_repeat('a', 32))),
             $audit, new AuditController($audit, $users, $twig), new CatalogScanner(['*'], dirname(__DIR__, 2)), new PromptRenderer(),
-            $telegram ?? new TelegramClient(), $gigachat ?? new GigachatClient(), $auth, $session, $twig,
+            $telegram ?? new TelegramClient(), $gigachat ?? new GigachatClient(), $auth, $session, $twig, $users,
         );
     }
 }

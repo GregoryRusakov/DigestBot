@@ -12,6 +12,7 @@ use Throwable;
 use DigestBot\Repository\AuditRepository;
 use DigestBot\Repository\BotRepository;
 use DigestBot\Repository\CredentialRepository;
+use DigestBot\Repository\UserRepository;
 use DigestBot\Security\Auth;
 use DigestBot\Service\Catalog\CatalogScanner;
 use DigestBot\Service\Gigachat\AnswerWriter;
@@ -58,6 +59,7 @@ final class BotController
         private readonly Auth $auth,
         private readonly Session $session,
         private readonly Twig $twig,
+        private readonly UserRepository $users,
     ) {
     }
 
@@ -67,7 +69,7 @@ final class BotController
             'bots' => array_map(static function (array $bot): array {
                 $bot['schedule_display'] = Schedule::fromExpression($bot['cron_expr']);
                 return $bot;
-            }, $this->bots->all()),
+            }, $this->auth->isAdmin() ? $this->bots->all() : $this->bots->allForOwner($this->userId() ?? '')),
         ]);
     }
 
@@ -80,9 +82,12 @@ final class BotController
     {
         $body = (array) $request->getParsedBody();
         $body['telegram_parse_mode'] ??= 'MarkdownText';
+        $body['owner_id'] ??= $this->userId();
         $data = $this->mapInput($body);
+
         $tab = $this->tabFromBody($body);
         $errors = $this->validate($data);
+        $this->validateOwner($data, $errors);
 
         if ($errors !== []) {
             return $this->renderForm($response, array_merge($this->emptyBot(), $data), true, $errors, ['active_tab' => $tab]);
@@ -103,11 +108,7 @@ final class BotController
 
     public function show(Request $request, Response $response, array $args): Response
     {
-        $bot = $this->bots->find((string) $args['id']);
-
-        if ($bot === null) {
-            throw new HttpNotFoundException($request, 'Бот не найден.');
-        }
+        $bot = $this->findAccessibleBot($request, (string) $args['id']);
 
         $journal = $this->auth->isAdmin() ? $this->journal->journalData($request->getQueryParams(), (string) $bot['id']) : null;
 
@@ -117,14 +118,13 @@ final class BotController
     public function update(Request $request, Response $response, array $args): Response
     {
         $id = (string) $args['id'];
-        $bot = $this->bots->find($id);
-
-        if ($bot === null) {
-            throw new HttpNotFoundException($request, 'Бот не найден.');
-        }
+        $bot = $this->findAccessibleBot($request, $id);
 
         $body = (array) $request->getParsedBody();
         $data = $this->mapInput($body);
+        if ($this->auth->isAdmin() && !array_key_exists('owner_id', $body)) {
+            $data['owner_id'] = $bot['owner_id'];
+        }
 
         // Запрещённые пользователю поля восстанавливаем из базы даже при подмене запроса.
         if (!$this->auth->isAdmin()) {
@@ -154,6 +154,7 @@ final class BotController
         }
 
         $errors = $this->validate($data);
+        $this->validateOwner($data, $errors);
 
         $sameSlug = $this->bots->findBySlug((string) $data['slug']);
         if ($sameSlug !== null && (string) $sameSlug['id'] !== $id) {
@@ -248,16 +249,13 @@ final class BotController
             'journal' => null,
             'gigachat_credentials' => $this->credentials->options('gigachat'),
             'telegram_credentials' => $this->credentials->options('telegram'),
+            'owners' => $this->auth->isAdmin() ? $this->users->ownerOptions() : [],
         ], $extra));
     }
 
     public function checkCatalog(Request $request, Response $response, array $args): Response
     {
-        $bot = $this->bots->find((string) $args['id']);
-
-        if ($bot === null) {
-            throw new HttpNotFoundException($request, 'Бот не найден.');
-        }
+        $bot = $this->findAccessibleBot($request, (string) $args['id']);
 
         $data = $this->actionData($bot, (array) $request->getParsedBody());
         $scan = $this->scanner->scan($data);
@@ -289,11 +287,7 @@ final class BotController
 
     public function run(Request $request, Response $response, array $args): Response
     {
-        $bot = $this->bots->find((string) $args['id']);
-
-        if ($bot === null) {
-            throw new HttpNotFoundException($request, 'Бот не найден.');
-        }
+        $bot = $this->findAccessibleBot($request, (string) $args['id']);
 
         $body = (array) $request->getParsedBody();
         $data = $this->actionData($bot, $body);
@@ -416,10 +410,7 @@ final class BotController
 
     public function sendDigest(Request $request, Response $response, array $args): Response
     {
-        $bot = $this->bots->find((string) $args['id']);
-        if ($bot === null) {
-            throw new HttpNotFoundException($request, 'Бот не найден.');
-        }
+        $bot = $this->findAccessibleBot($request, (string) $args['id']);
 
         $data = $this->actionData($bot, (array) $request->getParsedBody());
         foreach (['telegram_proxy_enabled', 'telegram_proxy_host', 'telegram_proxy_port'] as $field) {
@@ -478,11 +469,7 @@ final class BotController
      */
     public function checkTelegram(Request $request, Response $response, array $args): Response
     {
-        $bot = $this->bots->find((string) $args['id']);
-
-        if ($bot === null) {
-            throw new HttpNotFoundException($request, 'Бот не найден.');
-        }
+        $bot = $this->findAccessibleBot($request, (string) $args['id']);
 
         $data = $this->actionData($bot, (array) $request->getParsedBody());
         foreach (['telegram_proxy_enabled', 'telegram_proxy_host', 'telegram_proxy_port'] as $field) {
@@ -627,6 +614,7 @@ final class BotController
             'description' => '',
             'enabled' => 1,
             'timezone' => Env::get('TZ', 'UTC'),
+            'owner_id' => $this->userId(),
             'gigachat_credential_id' => '',
             'gigachat_model' => 'GigaChat',
             'gigachat_temperature' => 0.3,
@@ -703,6 +691,7 @@ final class BotController
             'description' => $text('description'),
             'enabled' => $enabled,
             'timezone' => $text('timezone') !== '' ? $text('timezone') : 'UTC',
+            'owner_id' => $credential('owner_id'),
             'gigachat_credential_id' => $credential('gigachat_credential_id'),
             'gigachat_model' => 'GigaChat',
             'gigachat_temperature' => $temperature,
@@ -787,6 +776,14 @@ final class BotController
         return $errors;
     }
 
+    /** @param array<string, mixed> $data @param list<string> $errors */
+    private function validateOwner(array $data, array &$errors): void
+    {
+        if ($data['owner_id'] === null || $this->users->findById((string) $data['owner_id']) === null) {
+            $errors[] = 'Выберите существующего владельца бота.';
+        }
+    }
+
     /**
      * Оставляет за пользователем только разрешённые поля, прочие восстанавливает
      * из записи в базе.
@@ -844,6 +841,18 @@ final class BotController
         $user = $this->auth->user();
 
         return $user === null ? null : (string) $user['id'];
+    }
+
+    /** @return array<string, mixed> */
+    private function findAccessibleBot(Request $request, string $id): array
+    {
+        $bot = $this->bots->find($id);
+        $userId = $this->userId();
+        if ($bot === null || (!$this->auth->isAdmin() && ($userId === null || (string) ($bot['owner_id'] ?? '') !== $userId))) {
+            throw new HttpNotFoundException($request, 'Бот не найден.');
+        }
+
+        return $bot;
     }
 
     private function redirect(Response $response, string $location): Response

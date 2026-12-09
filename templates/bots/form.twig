@@ -5,7 +5,7 @@
 {% block content %}
     <div class="page-head page-head--row">
         <div>
-            <p class="crumbs"><a href="/bots">Боты</a> / {{ is_new ? 'новый' : bot.slug }}</p>
+            <p class="crumbs"><a href="/bots">Мои ИИ боты</a> / {{ is_new ? 'новый' : bot.slug }}</p>
             <h1>{{ is_new ? 'Новый ИИ бот' : bot.name }}</h1>
         </div>
         <div class="page-actions">
@@ -82,10 +82,24 @@
                 </label>
             </div>
 
-            <label class="field field--checkbox">
-                <input type="checkbox" name="disabled" value="1" {% if not bot.enabled %}checked{% endif %}>
-                <span>Бот отключён</span>
-            </label>
+            <div class="grid-2">
+                <label class="field">
+                    <span class="field-label">Владелец</span>
+                    <select name="owner_id" {% if can_edit %}required{% else %}disabled{% endif %}>
+                        {% if can_edit %}
+                            {% for owner in owners %}
+                                <option value="{{ owner.id }}" {% if bot.owner_id == owner.id %}selected{% endif %}>{{ owner.username }}{% if not owner.is_active %} (отключён){% endif %}</option>
+                            {% endfor %}
+                        {% else %}
+                            <option value="{{ bot.owner_id }}">{{ bot.owner_name ?: '—' }}</option>
+                        {% endif %}
+                    </select>
+                </label>
+                <label class="field field--checkbox">
+                    <input type="checkbox" name="disabled" value="1" {% if not bot.enabled %}checked{% endif %}>
+                    <span>Бот отключён</span>
+                </label>
+            </div>
         </section>
 
         <section class="tab-panel {% if active_tab == 'catalog' %}is-active{% endif %}" data-panel="catalog">
@@ -585,7 +599,7 @@
                     Выполнить сейчас
                 </button>
             {% endif %}
-            <button type="submit" class="button">{{ is_new ? 'Создать бота' : 'Сохранить изменения' }}</button>
+            <button type="submit" class="button">{{ is_new ? 'Создать ИИ бота' : 'Сохранить изменения' }}</button>
             <a class="button button--ghost" href="/bots">Отмена</a>
         </div>
     </form>

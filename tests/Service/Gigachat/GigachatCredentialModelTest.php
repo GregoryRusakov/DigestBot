@@ -151,7 +151,7 @@ final class GigachatCredentialModelTest extends TestCase
 
         $botController = new BotController(
             new BotRepository($pdo), $credentials, $audit, new AuditController($audit, $users, $twig),
-            new CatalogScanner([]), new PromptRenderer(), new TelegramClient(), $gigachat, $auth, $session, $twig,
+            new CatalogScanner([]), new PromptRenderer(), new TelegramClient(), $gigachat, $auth, $session, $twig, $users,
         );
         $result = $botController->executePrompt(
             ['id' => 'bot', 'gigachat_credential_id' => $credential['id'], 'gigachat_model' => 'GigaChat', 'answer_max_chars' => null],
@@ -233,7 +233,7 @@ final class GigachatCredentialModelTest extends TestCase
 
         $bot = new BotController(
             new BotRepository($pdo), $credentials, $audit, new AuditController($audit, $users, $twig),
-            new CatalogScanner([]), new PromptRenderer(), new TelegramClient(), $client, $auth, $session, $twig,
+            new CatalogScanner([]), new PromptRenderer(), new TelegramClient(), $client, $auth, $session, $twig, $users,
         );
         $result = $bot->executePrompt(
             ['id' => 'bot', 'gigachat_credential_id' => $credential['id'], 'gigachat_temperature' => 1.5, 'answer_max_chars' => null],

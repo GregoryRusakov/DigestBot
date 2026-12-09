@@ -1,15 +1,15 @@
 {% extends 'layout.twig' %}
 
-{% block title %}ИИ боты — {{ app_name }}{% endblock %}
+{% block title %}Мои ИИ боты — {{ app_name }}{% endblock %}
 
 {% block content %}
     <div class="page-head page-head--row">
         <div>
-            <h1>ИИ боты</h1>
+            <h1>Мои ИИ боты</h1>
             <p class="muted">Каждый бот читает свой каталог, обращается к провайдеру ИИ и отправляет ответ в Telegram.</p>
         </div>
         {% if current_user.role == 'admin' %}
-            <a class="button" href="/bots/create">Создать бота</a>
+            <a class="button" href="/bots/create">Создать ИИ бота</a>
         {% endif %}
     </div>
 
@@ -18,9 +18,9 @@
             <h2>Ни одного бота</h2>
             {% if current_user.role == 'admin' %}
                 <p>Начните с создания бота — потом добавите подключения и расписание.</p>
-                <p><a class="button" href="/bots/create">Создать бота</a></p>
+                <p><a class="button" href="/bots/create">Создать ИИ бота</a></p>
             {% else %}
-                <p>Администратор ещё не создал ни одного бота.</p>
+                <p>У вас пока нет ИИ ботов. Обратитесь к администратору.</p>
             {% endif %}
         </div>
     {% else %}
@@ -29,6 +29,7 @@
             <thead>
             <tr>
                 <th>Название</th>
+                <th>Владелец</th>
                 <th>Расписание</th>
                 <th>Провайдер ИИ</th>
                 <th>Telegram</th>
@@ -43,6 +44,7 @@
                         <a href="/bots/{{ bot.id }}">{{ bot.name }}</a>
                         <div class="muted small">{{ bot.slug }}</div>
                     </td>
+                    <td>{{ bot.owner_name ?: '—' }}</td>
                     <td>
                         {% if bot.schedule_mode == 'cron' %}
                             {% if bot.schedule_display %}
@@ -65,7 +67,7 @@
                             {{ bot.enabled ? 'включён' : 'выключен' }}
                         </span>
                     </td>
-                    <td class="table-actions">
+                    <td class="table-actions bot-actions">
                         {% if current_user.role == 'admin' %}
                             <form method="post" action="/bots/{{ bot.id }}/toggle" class="inline-form">
                                 <input type="hidden" name="_csrf" value="{{ csrf_token }}">

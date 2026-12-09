@@ -6,11 +6,15 @@ namespace DigestBot\Tests\Service;
 
 use DateTimeImmutable;
 use DigestBot\Http\Controller\HomeController;
+use DigestBot\Repository\AuditRepository;
+use DigestBot\Repository\UserRepository;
 use DigestBot\Repository\UsageRepository;
+use DigestBot\Security\Auth;
 use DigestBot\Service\Gigachat\GigachatClient;
 use DigestBot\Service\Gigachat\GigachatException;
 use DigestBot\Service\Telegram\TelegramClient;
 use DigestBot\Service\Telegram\TelegramException;
+use DigestBot\Support\Session;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -94,7 +98,12 @@ final class UsageCountersTest extends TestCase
         $insert->execute(['gigachat_request', $today->getTimestamp() * 1000 - 1]);
         $insert->execute(['telegram_message', $today->modify('+1 day')->getTimestamp() * 1000]);
 
-        $controller = new HomeController($pdo, Twig::create(dirname(__DIR__, 2) . '/templates'));
+        $session = new Session(['path' => '/tmp', 'lifetime' => 3600], ['url' => 'http://localhost']);
+        $auth = new Auth(new UserRepository($pdo), new AuditRepository($pdo), $session);
+        $previousSession = $_SESSION ?? [];
+        $auth->login(['id' => 'admin', 'role' => 'admin']);
+        $_SESSION = $previousSession;
+        $controller = new HomeController($pdo, Twig::create(dirname(__DIR__, 2) . '/templates'), $auth);
         $request = (new \Slim\Psr7\Factory\ServerRequestFactory())->createServerRequest('GET', '/');
         $html = (string) $controller($request, new \Slim\Psr7\Response())->getBody();
 
