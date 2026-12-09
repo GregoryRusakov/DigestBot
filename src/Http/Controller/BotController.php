@@ -41,11 +41,12 @@ final class BotController
         'name', 'slug', 'description', 'enabled', 'timezone', 'gigachat_credential_id',
         'schedule_mode', 'cron_expr', 'interval_seconds',
         'system_prompt', 'prompt_template', 'catalog_max_chars', 'answer_max_chars',
+        'catalog_max_files', 'catalog_sort', 'catalog_new_files_only',
         'telegram_credential_id', 'telegram_chat_id', 'telegram_thread_id',
         'telegram_parse_mode', 'telegram_markdown_input', 'telegram_send_mode',
         'telegram_text_before', 'telegram_text_after',
     ];
-    private const USER_EDITABLE_TABS = ['general', 'prompt', 'gigachat', 'telegram', 'schedule'];
+    private const USER_EDITABLE_TABS = ['general', 'catalog', 'prompt', 'gigachat', 'telegram', 'schedule'];
 
     public function __construct(
         private readonly BotRepository $bots,

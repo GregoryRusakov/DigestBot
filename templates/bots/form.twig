@@ -41,10 +41,7 @@
             {key: 'telegram', label: 'Telegram'},
             {key: 'schedule', label: 'Расписание'}
         ] %}
-        {# Вкладки с доступными пользователю полями стоят первыми. #}
-        {% set tabs = can_edit
-            ? tabs_all
-            : [tabs_all[2], tabs_all[4], tabs_all[0], tabs_all[1], tabs_all[3], tabs_all[5]] %}
+        {% set tabs = tabs_all %}
         {% if journal is not null %}
             {% set tabs = tabs|merge([{key: 'journal', label: 'Журнал'}]) %}
         {% endif %}
@@ -113,6 +110,7 @@
                        placeholder="&lt;путь к каталогу файлами для обработки&gt;">
                 <span class="field-hint">Папка с исходными файлами относительно папки проекта, например test-data/digests. Создайте её заранее и положите туда файлы. Путь должен находиться в одном из разрешённых каталогов, указанных в <code>ALLOWED_ROOTS</code> файла <code>.env</code>.</span>
             </label>
+            </fieldset>
 
             <div class="check-field">
                 <label class="field field--checkbox">
@@ -123,16 +121,20 @@
             </div>
 
             <div class="grid-3">
+                <fieldset class="form-lock" {% if not can_edit %}disabled{% endif %}>
                 <label class="field">
                     <span class="field-label">Маска файлов</span>
                     <input type="text" name="catalog_include_glob" value="{{ bot.catalog_include_glob }}">
                     <span class="field-hint">Для поиска файлов в каталоге.</span>
                 </label>
+                </fieldset>
+                <fieldset class="form-lock" {% if not can_edit %}disabled{% endif %}>
                 <label class="field">
                     <span class="field-label">Исключить</span>
                     <input type="text" name="catalog_exclude_glob" value="{{ bot.catalog_exclude_glob }}"
                            placeholder="*.tmp">
                 </label>
+                </fieldset>
                 <label class="field">
                     <span class="field-label">Сортировка</span>
                     <select name="catalog_sort">
@@ -143,11 +145,12 @@
             </div>
 
             <div class="field field--row">
-                <label class="field-label" for="catalog-max-files">Обрабатывать файлов</label>
+                <label class="field-label" for="catalog-max-files">Обрабатывать файлы</label>
                 <input type="number" id="catalog-max-files" name="catalog_max_files"
                        value="{{ bot.catalog_max_files }}" min="1" step="1" inputmode="numeric" data-numeric="integer" size="10">
             </div>
 
+            <fieldset class="form-lock" {% if not can_edit %}disabled{% endif %}>
             <div class="check-field">
                 <label class="field field--checkbox">
                     <input type="checkbox" name="catalog_recursive" value="1" {% if bot.catalog_recursive %}checked{% endif %}>
@@ -591,7 +594,7 @@
         </section>
 
         <div class="form-actions" data-hide-on-tab="journal">
-            {% if not is_new and can_edit %}
+            {% if not is_new %}
                 <button type="submit" class="button button--ghost" data-tab-only="prompt"
                         {% if active_tab != 'prompt' %}hidden{% endif %}
                         formaction="/bots/{{ bot.id }}/run"

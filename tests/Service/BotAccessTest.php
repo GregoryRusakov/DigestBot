@@ -155,7 +155,7 @@ final class BotAccessTest extends TestCase
     public function testUserCanSaveAllowedSettingsButCannotChangeProtectedSettings(): void
     {
         $pdo = $this->database();
-        $catalogBefore = $pdo->query("SELECT catalog_path, catalog_recursive, catalog_include_glob, catalog_exclude_glob, catalog_max_files, catalog_sort, catalog_new_files_only, catalog_zip FROM bots WHERE id = 'bot'")->fetch();
+        $catalogBefore = $pdo->query("SELECT catalog_path, catalog_recursive, catalog_include_glob, catalog_exclude_glob, catalog_zip FROM bots WHERE id = 'bot'")->fetch();
         $credentials = new CredentialRepository($pdo, new Crypto(str_repeat('a', 32)));
         $credentialId = $credentials->create('gigachat', 'ИИ', [], 'GigaChat');
         $telegramId = $credentials->create('telegram', 'Telegram', ['bot_token' => 'token']);
@@ -183,6 +183,9 @@ final class BotAccessTest extends TestCase
         foreach ($catalogBefore as $field => $value) {
             self::assertSame($value, $bot[$field], $field);
         }
+        self::assertSame(42, (int) $bot['catalog_max_files']);
+        self::assertSame('name', $bot['catalog_sort']);
+        self::assertSame(1, (int) $bot['catalog_new_files_only']);
         self::assertSame('Новое имя', $bot['name']);
         self::assertSame('other', $bot['slug']);
         self::assertSame('Описание', $bot['description']);
@@ -219,7 +222,14 @@ final class BotAccessTest extends TestCase
 
         self::assertCount(0, $xpath->query('//section[@data-panel="general" or @data-panel="schedule"]//fieldset[@disabled]'));
         self::assertCount(0, $xpath->query('//section[@data-panel="general" or @data-panel="schedule"]/p[contains(@class,"field-hint--restricted")]'));
-        self::assertCount(0, $xpath->query('//section[@data-panel="catalog"]//*[self::input or self::select or self::textarea][not(ancestor::fieldset[@disabled])]'));
+        foreach (['catalog_max_files', 'catalog_sort', 'catalog_new_files_only'] as $field) {
+            self::assertCount(1, $xpath->query('//section[@data-panel="catalog"]//*[@name="' . $field . '" and not(@disabled) and not(ancestor::fieldset[@disabled])]'));
+        }
+        foreach (['catalog_path', 'catalog_include_glob', 'catalog_exclude_glob', 'catalog_recursive', 'catalog_zip'] as $field) {
+            self::assertCount(1, $xpath->query('//section[@data-panel="catalog"]//fieldset[@disabled]//*[@name="' . $field . '"]'));
+        }
+        self::assertCount(1, $xpath->query('//section[@data-panel="catalog"]//label[@for="catalog-max-files" and text()="Обрабатывать файлы"]'));
+        self::assertCount(1, $xpath->query('//button[@data-tab-only="prompt" and @formaction="/bots/bot/run" and not(@disabled)]'));
         self::assertCount(1, $xpath->query('//section[@data-panel="catalog"]//button[@formaction="/bots/bot/check-catalog" and not(ancestor::fieldset[@disabled])]'));
         self::assertCount(1, $xpath->query('//section[@data-panel="catalog"]/*[1][self::p[contains(@class,"field-hint--restricted")]]'));
         self::assertCount(1, $xpath->query('//section[@data-panel="gigachat"]/fieldset[@disabled]//input[@name="answer_dir"]'));
@@ -237,6 +247,50 @@ final class BotAccessTest extends TestCase
             self::assertCount(1, $xpath->query($button));
             self::assertCount(0, $xpath->query('//section[@data-panel="telegram"]//fieldset[@disabled]//button[@formaction="/bots/bot/' . $action . '"]'));
         }
+    }
+
+    public function testTabOrderMatchesAdministratorExceptJournal(): void
+    {
+        $factory = new ServerRequestFactory();
+        $responses = new ResponseFactory();
+        $tabsByRole = [];
+        foreach (['user', 'admin'] as $role) {
+            $controller = $this->controller($this->database(), $role);
+            $html = (string) $controller->show($factory->createServerRequest('GET', '/bots/bot'), $responses->createResponse(), ['id' => 'bot'])->getBody();
+            $document = new DOMDocument();
+            @$document->loadHTML('<?xml encoding="UTF-8">' . $html);
+            $xpath = new DOMXPath($document);
+            $tabsByRole[$role] = array_map(static fn ($tab): string => $tab->getAttribute('data-tab'), iterator_to_array($xpath->query('//nav[@role="tablist"]/button')));
+            self::assertStringContainsString('Обрабатывать файлы', $html);
+            self::assertStringNotContainsString('Обрабатывать файлов', $html);
+        }
+        self::assertSame(['general', 'catalog', 'prompt', 'gigachat', 'telegram', 'schedule'], $tabsByRole['user']);
+        self::assertSame([...$tabsByRole['user'], 'journal'], $tabsByRole['admin']);
+    }
+
+    public function testUserCanSaveCatalogControlsAndStayOnCatalogTab(): void
+    {
+        $pdo = $this->database();
+        $pdo->exec("UPDATE bots SET catalog_path = 'tests/fixtures/digests', catalog_new_files_only = 1 WHERE id = 'bot'");
+        $controller = $this->controller($pdo, 'user');
+        $factory = new ServerRequestFactory();
+        $responses = new ResponseFactory();
+        $body = [
+            '_tab' => 'catalog', 'name' => 'Бот', 'slug' => 'digest-test', 'timezone' => 'UTC',
+            'schedule_mode' => 'manual', 'catalog_max_chars' => '60000',
+            'catalog_max_files' => '1', 'catalog_sort' => 'name', 'catalog_path' => 'invalid/path',
+        ];
+        $response = $controller->update($factory->createServerRequest('POST', '/bots/bot')->withParsedBody($body), $responses->createResponse(), ['id' => 'bot']);
+        self::assertSame(302, $response->getStatusCode());
+        self::assertSame('/bots/bot#catalog', $response->getHeaderLine('Location'));
+        $bot = $pdo->query("SELECT catalog_path, catalog_max_files, catalog_sort, catalog_new_files_only FROM bots WHERE id = 'bot'")->fetch();
+        self::assertSame('tests/fixtures/digests', $bot['catalog_path']);
+        self::assertSame(1, (int) $bot['catalog_max_files']);
+        self::assertSame('name', $bot['catalog_sort']);
+        self::assertSame(0, (int) $bot['catalog_new_files_only']);
+        $body['catalog_new_files_only'] = '1';
+        self::assertSame(302, $controller->update($factory->createServerRequest('POST', '/bots/bot')->withParsedBody($body), $responses->createResponse(), ['id' => 'bot'])->getStatusCode());
+        self::assertSame(1, (int) $pdo->query("SELECT catalog_new_files_only FROM bots WHERE id = 'bot'")->fetchColumn());
     }
 
     public function testTelegramTextLabelsAreTheSameForBothRoles(): void
@@ -384,12 +438,13 @@ final class BotAccessTest extends TestCase
         $stack->push(Middleware::history($history));
         $controller = $this->controller($pdo, 'user', null, new GigachatClient(null, new Client(['handler' => $stack])));
         $request = (new ServerRequestFactory())->createServerRequest('POST', '/bots/bot/run')->withParsedBody([
-            '_tab' => 'telegram', 'gigachat_credential_id' => $id, 'catalog_path' => 'invalid/path',
+            '_tab' => 'prompt', 'gigachat_credential_id' => $id, 'catalog_path' => 'invalid/path',
             'answer_dir' => 'tests/fixtures/digests', 'gigachat_temperature' => '2', 'prompt_template' => 'Промпт',
             'catalog_max_chars' => '60000',
         ]);
         $response = $controller->run($request, (new ResponseFactory())->createResponse(), ['id' => 'bot']);
         self::assertStringContainsString('Ответ модели', (string) $response->getBody());
+        self::assertStringContainsString('data-active-tab="prompt"', (string) $response->getBody());
         self::assertCount(2, $history);
         self::assertSame('gigachat.example', $history[1]['request']->getUri()->getHost());
         $payload = json_decode((string) $history[1]['request']->getBody(), true);
@@ -467,13 +522,14 @@ final class BotAccessTest extends TestCase
         $request = (new ServerRequestFactory())->createServerRequest('POST', '/bots/bot/check-catalog')->withParsedBody([
             'name' => 'Бот', 'slug' => 'digest-test', 'timezone' => 'UTC',
             'catalog_path' => 'invalid/path', 'catalog_include_glob' => '*.md', 'catalog_max_chars' => '60000',
+            'catalog_max_files' => '1', 'catalog_sort' => 'name',
             'schedule_mode' => 'manual',
         ]);
         $response = $app->handle($request);
         self::assertSame(200, $response->getStatusCode());
         $html = (string) $response->getBody();
         self::assertStringContainsString('first.txt', $html);
-        self::assertStringContainsString('second.txt', $html);
+        self::assertStringNotContainsString('second.txt', $html);
         self::assertStringNotContainsString('invalid/path', $html);
         self::assertSame('tests/fixtures/digests', $pdo->query("SELECT catalog_path FROM bots WHERE id = 'bot'")->fetchColumn());
     }
