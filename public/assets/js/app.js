@@ -37,6 +37,7 @@ function initRelativeTimes() {
 document.addEventListener('DOMContentLoaded', () => {
     initRelativeTimes();
     initTabs();
+    initRequestStatus();
     initMenu();
     initTheme();
     initAutoForms();
@@ -399,6 +400,41 @@ function initScheduleHint() {
 
     select.addEventListener('change', paint);
     paint();
+}
+
+/** Показывает ожидание ответа ИИ или отправки в Telegram. */
+function initRequestStatus() {
+    const form = document.querySelector('form.bot-form');
+    if (!form) {
+        return;
+    }
+
+    let pending = false;
+    form.addEventListener('submit', (event) => {
+        if (pending) {
+            event.preventDefault();
+            return;
+        }
+        const button = event.submitter;
+        const key = button?.dataset.waitButton;
+        if (event.defaultPrevented || !key) {
+            return;
+        }
+        const status = form.querySelector(`[data-wait-status="${key}"]`);
+        if (!status) {
+            return;
+        }
+
+        pending = true;
+        status.hidden = false;
+        button.setAttribute('aria-disabled', 'true');
+    });
+
+    window.addEventListener('pageshow', () => {
+        pending = false;
+        form.querySelectorAll('[data-wait-status]').forEach((status) => { status.hidden = true; });
+        form.querySelectorAll('[data-wait-button]').forEach((button) => { button.removeAttribute('aria-disabled'); });
+    });
 }
 
 /** Формы с классом js-autoform отправляются сразу после смены фильтра. */

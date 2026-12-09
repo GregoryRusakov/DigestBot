@@ -305,13 +305,19 @@
             </div>
 
             {% if not is_new %}
+                <div class="flash flash--info" data-wait-status="telegram-test" role="status" aria-live="polite" hidden>
+                    Отправляем тестовое сообщение в Telegram. Ожидание ответа может занять от нескольких секунд до нескольких минут.
+                </div>
                 <div class="form-actions">
-                    <button type="submit" class="link-button link-button--accent"
+                    <button type="submit" class="link-button link-button--accent" data-wait-button="telegram-test"
                             formaction="/bots/{{ bot.id }}/check-telegram">Отправить тестовое сообщение получателям (chat_id)</button>
                 </div>
                 <p class="field-hint">Проверяет токен и отправляет пробное сообщение каждому указанному chat_id.</p>
+                <div class="flash flash--info" data-wait-status="telegram-digest" role="status" aria-live="polite" hidden>
+                    Отправляем дайджест в Telegram. Ожидание ответа может занять от нескольких секунд до нескольких минут.
+                </div>
                 <div class="form-actions">
-                    <button type="submit" class="button button--ghost"
+                    <button type="submit" class="button button--ghost" data-wait-button="telegram-digest"
                             formaction="/bots/{{ bot.id }}/send-digest">Отправить последний дайджест</button>
                     <button type="submit" class="button button--ghost"
                             formaction="/bots/{{ bot.id }}/run"
@@ -593,9 +599,15 @@
             </div>
         </section>
 
+        {% if not is_new %}
+            <div class="flash flash--info" data-wait-status="prompt" role="status" aria-live="polite" hidden>
+                Запрос к ИИ выполняется. Ожидание ответа может занять от нескольких секунд до нескольких минут.
+            </div>
+        {% endif %}
+
         <div class="form-actions" data-hide-on-tab="journal">
             {% if not is_new %}
-                <button type="submit" class="button button--ghost" data-tab-only="prompt"
+                <button type="submit" class="button button--ghost" data-tab-only="prompt" data-wait-button="prompt"
                         {% if active_tab != 'prompt' %}hidden{% endif %}
                         formaction="/bots/{{ bot.id }}/run"
                         onclick="return confirm('Выполнить бота сейчас?\n\nБудут собраны файлы каталога, сформирован запрос к провайдеру ИИ и выполнен запуск.');">

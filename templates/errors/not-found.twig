@@ -1,0 +1,11 @@
+{% extends 'layout.twig' %}
+
+{% block title %}Страница недоступна — {{ app_name }}{% endblock %}
+
+{% block content %}
+    <div class="page-head">
+        <h1>Страница недоступна</h1>
+        <p class="muted">Возможно, она не существует или у вас нет к ней доступа.</p>
+        <p><a href="{{ current_user ? '/bots' : '/' }}">{{ current_user ? 'Вернуться к моим ботам' : 'На главную' }}</a></p>
+    </div>
+{% endblock %}

@@ -26,7 +26,7 @@ $settings = require $root . '/config/settings.php';
 date_default_timezone_set($settings['app']['timezone']);
 
 error_reporting(E_ALL);
-ini_set('display_errors', $settings['app']['debug'] ? '1' : '0');
+ini_set('display_errors', '0');
 
 $builder = new ContainerBuilder();
 $builder->useAutowiring(true);
@@ -51,12 +51,7 @@ $app->add(new WebContextMiddleware($twig, $container->get(Auth::class), $session
 $app->add(new CsrfMiddleware($session));
 $app->add(new SessionMiddleware($session));
 
-$app->addErrorMiddleware(
-    $settings['app']['debug'],
-    true,
-    true,
-    $container->get(LoggerInterface::class)
-);
+(require $root . '/config/error_middleware.php')($app, $twig, $container->get(LoggerInterface::class));
 
 (require $root . '/config/routes.php')($app, $container);
 

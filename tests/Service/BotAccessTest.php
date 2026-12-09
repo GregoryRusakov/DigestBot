@@ -31,6 +31,7 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Slim\Factory\AppFactory;
 use Slim\Psr7\Factory\ResponseFactory;
 use Slim\Psr7\Factory\ServerRequestFactory;
@@ -126,14 +127,35 @@ final class BotAccessTest extends TestCase
         $container->set(BotController::class, $controller);
         $app = AppFactory::createFromContainer($container);
         (require dirname(__DIR__, 2) . '/config/routes.php')($app, $container);
+        $app->get('/test-error', function (): void {
+            throw new \RuntimeException('private trace detail');
+        });
         $app->addRoutingMiddleware();
-        $app->addErrorMiddleware(false, false, false);
+        $errorTwig = Twig::create(dirname(__DIR__, 2) . '/templates');
+        $errorTwig->getEnvironment()->addGlobal('current_user', ['id' => 'user', 'username' => 'user', 'role' => 'user']);
+        (require dirname(__DIR__, 2) . '/config/error_middleware.php')($app, $errorTwig, new NullLogger());
         $factory = new ServerRequestFactory();
         $html = (string) $app->handle($factory->createServerRequest('GET', '/bots'))->getBody();
         self::assertStringContainsString('Мой бот', $html);
         self::assertStringNotContainsString('Чужой бот', $html);
         self::assertSame(200, $app->handle($factory->createServerRequest('GET', '/bots/bot'))->getStatusCode());
-        self::assertSame(404, $app->handle($factory->createServerRequest('GET', '/bots/other-bot'))->getStatusCode());
+        $otherBot = $app->handle($factory->createServerRequest('GET', '/bots/other-bot'));
+        $missingBot = $app->handle($factory->createServerRequest('GET', '/bots/missing-bot'));
+        self::assertSame(404, $otherBot->getStatusCode());
+        self::assertSame(404, $missingBot->getStatusCode());
+        self::assertSame('no-store', $otherBot->getHeaderLine('Cache-Control'));
+        $errorHtml = (string) $otherBot->getBody();
+        self::assertSame($errorHtml, (string) $missingBot->getBody());
+        self::assertStringContainsString('Страница недоступна', $errorHtml);
+        self::assertStringContainsString('Возможно, она не существует или у вас нет к ней доступа.', $errorHtml);
+        self::assertStringContainsString('href="/bots"', $errorHtml);
+        self::assertStringNotContainsString('Чужой бот', $errorHtml);
+        self::assertStringNotContainsString('HttpNotFoundException', $errorHtml);
+        self::assertStringNotContainsString('BotController.php', $errorHtml);
+        $unexpectedError = $app->handle($factory->createServerRequest('GET', '/test-error'));
+        self::assertSame(500, $unexpectedError->getStatusCode());
+        self::assertStringNotContainsString('private trace detail', (string) $unexpectedError->getBody());
+        self::assertStringNotContainsString('RuntimeException', (string) $unexpectedError->getBody());
         foreach (['', '/check-catalog', '/run', '/check-telegram', '/send-digest'] as $action) {
             self::assertSame(404, $app->handle($factory->createServerRequest('POST', '/bots/other-bot' . $action))->getStatusCode(), $action);
         }
