@@ -49,16 +49,16 @@
             <span class="card-hint">сообщений отправлено{% if current_user.role == 'admin' %} · журнал событий{% endif %}</span>
         {% if current_user.role == 'admin' %}</a>{% else %}</div>{% endif %}
 
-        {% if current_user.role == 'admin' %}<a class="card card--link" href="/credentials#telegram">{% else %}<div class="card">{% endif %}
+        <a class="card card--link" href="/credentials#telegram">
             <span class="card-label">Telegram</span>
             <strong class="card-value">{{ stats.telegram }}</strong>
             <span class="card-hint">подключений к Telegram</span>
-        {% if current_user.role == 'admin' %}</a>{% else %}</div>{% endif %}
+        </a>
 
-        {% if current_user.role == 'admin' %}<a class="card card--link" href="/credentials#gigachat">{% else %}<div class="card">{% endif %}
+        <a class="card card--link" href="/credentials#gigachat">
             <span class="card-label">Провайдер ИИ</span>
             <strong class="card-value">{{ stats.gigachat }}</strong>
             <span class="card-hint">подключений к провайдерам ИИ</span>
-        {% if current_user.role == 'admin' %}</a>{% else %}</div>{% endif %}
+        </a>
     </section>
 {% endblock %}

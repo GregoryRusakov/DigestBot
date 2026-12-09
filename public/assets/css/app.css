@@ -820,6 +820,28 @@ a.button {
     line-height: 1.5;
 }
 
+.user-view .field input:disabled,
+.user-view .field select:disabled,
+.user-view .field textarea:disabled,
+.user-view .field input[readonly],
+.user-view .field textarea[readonly] {
+    color: var(--muted);
+    -webkit-text-fill-color: var(--muted);
+    background: var(--surface-alt);
+}
+
+.user-view .field input:disabled::placeholder,
+.user-view .field textarea:disabled::placeholder,
+.user-view .field input[readonly]::placeholder,
+.user-view .field textarea[readonly]::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}
+
+.user-view .field--checkbox input:disabled + span {
+    color: var(--muted);
+}
+
 .field input:focus,
 .field select:focus,
 .field textarea:focus {

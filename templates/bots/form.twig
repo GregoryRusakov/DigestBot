@@ -58,10 +58,6 @@
 
         <section class="tab-panel {% if active_tab == 'general' %}is-active{% endif %}" data-panel="general">
             <p class="field-hint">ИИ бот читает файлы из указанной папки и отправляет их содержимое провайдеру ИИ вместе с вашим запросом. Полученный ответ бот может сохранить в файл и отправить в Telegram.</p>
-            {% if not can_edit %}
-                <p class="field-hint field-hint--restricted">Для изменения параметров обратитесь к администратору</p>
-            {% endif %}
-            <fieldset class="form-lock" {% if not can_edit %}disabled{% endif %}>
             <div class="grid-2">
                 <label class="field">
                     <span class="field-label">Название *</span>
@@ -90,7 +86,6 @@
                 <input type="checkbox" name="disabled" value="1" {% if not bot.enabled %}checked{% endif %}>
                 <span>Бот отключён</span>
             </label>
-            </fieldset>
         </section>
 
         <section class="tab-panel {% if active_tab == 'catalog' %}is-active{% endif %}" data-panel="catalog">
@@ -154,6 +149,7 @@
                 </label>
                 <p class="field-hint">Если в каталоге есть zip-файлы, то распаковывать их и анализировать содержимое.</p>
             </div>
+            </fieldset>
 
             {% if not is_new %}
                 <div class="form-actions">
@@ -208,22 +204,17 @@
                     {% endif %}
                 </section>
             {% endif %}
-            </fieldset>
         </section>
 
         <section class="tab-panel {% if active_tab == 'telegram' %}is-active{% endif %}" data-panel="telegram">
             <label class="field">
-                <span class="field-label">Текст до ответа провайдера ИИ</span>
+                <span class="field-label">Текст до ответа ИИ</span>
                 <textarea name="telegram_text_before" rows="3">{{ bot.telegram_text_before }}</textarea>
             </label>
             <label class="field">
-                <span class="field-label">Текст после ответа провайдера ИИ</span>
+                <span class="field-label">Текст после ответа ИИ</span>
                 <textarea name="telegram_text_after" rows="3">{{ bot.telegram_text_after }}</textarea>
             </label>
-            {% if not can_edit %}
-                <p class="field-hint field-hint--restricted">Для изменения параметров обратитесь к администратору</p>
-            {% endif %}
-            <fieldset class="form-lock" {% if not can_edit %}disabled{% endif %}>
             <p class="field-hint">
                 Порядок: выберите подключение с токеном бота → сохраните настройки →
                 отправьте тестовое сообщение. Пока боту никто не писал, список чатов будет пуст.
@@ -232,7 +223,7 @@
                 Каталог ответов на вкладке «Провайдер ИИ»: <strong data-answer-dir-value>{{ bot.answer_dir }}</strong>.
             </p>
             <div class="flash flash--error" data-answer-dir-warning {% if bot.answer_dir|trim is not empty %}hidden{% endif %}>
-                Каталог ответов не задан. Укажите его на вкладке «Провайдер ИИ» и сохраните настройки.
+                {% if can_edit %}Каталог ответов не задан. Укажите его на вкладке «Провайдер ИИ» и сохраните настройки.{% else %}Каталог ответов не задан. Обратитесь к администратору.{% endif %}
             </div>
 
             <div class="grid-3">
@@ -295,7 +286,6 @@
                     </span>
                 </label>
             </div>
-            </fieldset>
 
             {% if not is_new %}
                 <div class="form-actions">
@@ -397,10 +387,6 @@
         </section>
 
         <section class="tab-panel {% if active_tab == 'gigachat' %}is-active{% endif %}" data-panel="gigachat">
-            {% if not can_edit %}
-                <p class="field-hint field-hint--restricted">Для изменения параметров обратитесь к администратору</p>
-            {% endif %}
-            <fieldset class="form-lock" {% if not can_edit %}disabled{% endif %}>
             <div class="grid-2">
             <label class="field">
                 <span class="field-label">Подключение провайдера ИИ</span>
@@ -417,6 +403,10 @@
             </label>
             </div>
 
+            {% if not can_edit %}
+                <p class="field-hint field-hint--restricted">Для изменения параметров обратитесь к администратору</p>
+            {% endif %}
+            <fieldset class="form-lock" {% if not can_edit %}disabled{% endif %}>
             <label class="field">
                 <span class="field-label">Каталог ответов</span>
                 <input type="text" name="answer_dir" value="{{ bot.answer_dir }}" placeholder="&lt;путь к каталогу с ответами провайдера ИИ&gt;">
@@ -520,10 +510,6 @@
         </section>
 
         <section class="tab-panel {% if active_tab == 'schedule' %}is-active{% endif %}" data-panel="schedule">
-            {% if not can_edit %}
-                <p class="field-hint field-hint--restricted">Для изменения параметров обратитесь к администратору</p>
-            {% endif %}
-            <fieldset class="form-lock" {% if not can_edit %}disabled{% endif %}>
             <div class="grid-3">
                 <label class="field">
                     <span class="field-label">Режим</span>
@@ -588,7 +574,6 @@
                 <code class="schedule-cron-example">*/5 * * * * cd /var/www/digestbot.analitica-ai.ru &amp;&amp; /usr/bin/php8.3 bin/schedule.php &gt;&gt; /var/www/digestbot.analitica-ai.ru/var/scheduler.log 2&gt;&amp;1</code>
                 <p class="field-hint">При необходимости замените пути и версию PHP. Каталог журнала, база и каталог блокировок должны быть доступны на запись пользователю веб-сервера.</p>
             </div>
-            </fieldset>
         </section>
 
         <div class="form-actions" data-hide-on-tab="journal">

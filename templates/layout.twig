@@ -8,7 +8,7 @@
     <script src="/assets/js/theme.js?v={{ asset_version }}"></script>
     <link rel="stylesheet" href="/assets/css/app.css?v={{ asset_version }}">
 </head>
-<body>
+<body{% if current_user.role == 'user' %} class="user-view"{% endif %}>
 <div class="app">
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-brand">
@@ -20,8 +20,8 @@
             <nav class="side-nav">
                 <a href="/" class="side-link {{ current_page == 'home' ? 'active' }}">Обзор</a>
                 <a href="/bots" class="side-link {{ current_page == 'bots' ? 'active' }}">ИИ боты</a>
+                <a href="/credentials" class="side-link {{ current_page == 'credentials' ? 'active' }}">Подключения</a>
                 {% if current_user.role == 'admin' %}
-                    <a href="/credentials" class="side-link {{ current_page == 'credentials' ? 'active' }}">Подключения</a>
                     <a href="/journal" class="side-link {{ current_page == 'journal' ? 'active' }}">Журнал</a>
                     <a href="/users" class="side-link {{ current_page == 'users' ? 'active' }}">Пользователи</a>
                 {% endif %}

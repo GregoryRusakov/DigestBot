@@ -103,7 +103,7 @@ function initProviderFields() {
 
     const paint = () => document.querySelectorAll('[data-provider-fields]').forEach((fields) => {
         fields.hidden = fields.dataset.providerFields !== select.value;
-        fields.querySelectorAll('input, select').forEach((input) => { input.disabled = fields.hidden; });
+        fields.querySelectorAll('input, select').forEach((input) => { input.disabled = fields.hidden || input.hasAttribute('data-admin-only'); });
     });
     select.addEventListener('change', paint);
     paint();

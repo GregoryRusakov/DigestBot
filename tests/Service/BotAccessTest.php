@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace DigestBot\Tests\Service;
 
+use DI\Container;
 use DigestBot\Http\Controller\AuditController;
 use DigestBot\Http\Controller\BotController;
+use DigestBot\Http\Middleware\AdminMiddleware;
+use DigestBot\Http\Middleware\AuthMiddleware;
+use DigestBot\Http\Middleware\GuestMiddleware;
 use DigestBot\Repository\AuditRepository;
 use DigestBot\Repository\BotRepository;
 use DigestBot\Repository\CredentialRepository;
@@ -26,6 +30,7 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Slim\Factory\AppFactory;
 use Slim\Psr7\Factory\ResponseFactory;
 use Slim\Psr7\Factory\ServerRequestFactory;
 use Slim\Views\Twig;
@@ -47,34 +52,53 @@ final class BotAccessTest extends TestCase
         parent::tearDown();
     }
 
-    public function testUserCanSavePromptAndTelegramTextsButCannotChangeScheduleOrOtherSettings(): void
+    public function testUserCanSaveAllowedSettingsButCannotChangeProtectedSettings(): void
     {
         $pdo = $this->database();
+        $catalogBefore = $pdo->query("SELECT catalog_path, catalog_recursive, catalog_include_glob, catalog_exclude_glob, catalog_max_files, catalog_sort, catalog_new_files_only, catalog_zip FROM bots WHERE id = 'bot'")->fetch();
+        $credentials = new CredentialRepository($pdo, new Crypto(str_repeat('a', 32)));
+        $credentialId = $credentials->create('gigachat', 'ИИ', [], 'GigaChat');
+        $telegramId = $credentials->create('telegram', 'Telegram', ['bot_token' => 'token']);
         $controller = $this->controller($pdo, 'user');
         $body = [
-            '_tab' => 'telegram', 'name' => 'Подмена', 'slug' => 'other', 'disabled' => '1',
+            '_tab' => 'schedule', 'name' => 'Новое имя', 'slug' => 'other', 'description' => 'Описание',
+            'timezone' => 'Asia/Yekaterinburg', 'disabled' => '1', 'gigachat_credential_id' => $credentialId,
             'system_prompt' => 'новая система', 'prompt_template' => 'новый промпт',
             'catalog_max_chars' => '12345', 'answer_max_chars' => '500',
             'telegram_text_before' => 'до', 'telegram_text_after' => 'после',
-            'telegram_chat_id' => 'changed', 'answer_dir' => 'changed',
+            'telegram_credential_id' => $telegramId, 'telegram_chat_id' => 'changed', 'telegram_thread_id' => '42',
+            'telegram_parse_mode' => 'MarkdownText', 'telegram_send_mode' => 'document', 'answer_dir' => 'changed',
+            'catalog_path' => 'changed', 'catalog_recursive' => '1', 'catalog_include_glob' => '*.md',
+            'catalog_exclude_glob' => '*.txt', 'catalog_max_files' => '42', 'catalog_sort' => 'name',
+            'catalog_new_files_only' => '1', 'catalog_zip' => '1',
             'gigachat_max_tokens' => '99999',
             'schedule_mode' => 'interval', 'interval_minutes' => '5',
         ];
         $request = (new ServerRequestFactory())->createServerRequest('POST', '/bots/bot')->withParsedBody($body);
         $response = $controller->update($request, (new ResponseFactory())->createResponse(), ['id' => 'bot']);
         self::assertSame(302, $response->getStatusCode());
-        self::assertSame('/bots/bot#telegram', $response->getHeaderLine('Location'));
+        self::assertSame('/bots/bot#schedule', $response->getHeaderLine('Location'));
 
         $bot = $pdo->query("SELECT * FROM bots WHERE id = 'bot'")->fetch();
-        self::assertSame('Бот', $bot['name']);
-        self::assertSame('digest-test', $bot['slug']);
-        self::assertSame(1, (int) $bot['enabled']);
-        self::assertSame('старый чат', $bot['telegram_chat_id']);
+        foreach ($catalogBefore as $field => $value) {
+            self::assertSame($value, $bot[$field], $field);
+        }
+        self::assertSame('Новое имя', $bot['name']);
+        self::assertSame('other', $bot['slug']);
+        self::assertSame('Описание', $bot['description']);
+        self::assertSame('Asia/Yekaterinburg', $bot['timezone']);
+        self::assertSame($credentialId, $bot['gigachat_credential_id']);
+        self::assertSame(0, (int) $bot['enabled']);
+        self::assertSame($telegramId, $bot['telegram_credential_id']);
+        self::assertSame('changed', $bot['telegram_chat_id']);
+        self::assertSame(42, (int) $bot['telegram_thread_id']);
+        self::assertSame('HTML', $bot['telegram_parse_mode']);
+        self::assertSame(1, (int) $bot['telegram_markdown_input']);
+        self::assertSame('document', $bot['telegram_send_mode']);
         self::assertSame('старый каталог', $bot['answer_dir']);
         self::assertSame(2000, (int) $bot['gigachat_max_tokens']);
-        self::assertSame('cron', $bot['schedule_mode']);
-        self::assertSame('30 9 * * 1,2', $bot['cron_expr']);
-        self::assertSame(3600, (int) $bot['interval_seconds']);
+        self::assertSame('interval', $bot['schedule_mode']);
+        self::assertSame(300, (int) $bot['interval_seconds']);
         self::assertSame('новая система', $bot['system_prompt']);
         self::assertSame('новый промпт', $bot['prompt_template']);
         self::assertSame(12345, (int) $bot['catalog_max_chars']);
@@ -83,7 +107,7 @@ final class BotAccessTest extends TestCase
         self::assertSame('после', $bot['telegram_text_after']);
     }
 
-    public function testUserSeesReadOnlyScheduleAndEditableTelegramTexts(): void
+    public function testUserSeesRequestedEditableFieldsAndProtectedCatalogSettings(): void
     {
         $pdo = $this->database();
         $controller = $this->controller($pdo, 'user');
@@ -93,19 +117,46 @@ final class BotAccessTest extends TestCase
         @$document->loadHTML('<?xml encoding="UTF-8">' . $html);
         $xpath = new DOMXPath($document);
 
-        self::assertCount(1, $xpath->query('//section[@data-panel="schedule"]/fieldset[@disabled]//select[@name="schedule_mode"]'));
-        self::assertCount(1, $xpath->query('//section[@data-panel="schedule"]/fieldset[@disabled]//input[@name="schedule_hour"]'));
+        self::assertCount(0, $xpath->query('//section[@data-panel="general" or @data-panel="schedule"]//fieldset[@disabled]'));
+        self::assertCount(0, $xpath->query('//section[@data-panel="general" or @data-panel="schedule"]/p[contains(@class,"field-hint--restricted")]'));
+        self::assertCount(0, $xpath->query('//section[@data-panel="catalog"]//*[self::input or self::select or self::textarea][not(ancestor::fieldset[@disabled])]'));
+        self::assertCount(1, $xpath->query('//section[@data-panel="catalog"]//button[@formaction="/bots/bot/check-catalog" and not(ancestor::fieldset[@disabled])]'));
+        self::assertCount(1, $xpath->query('//section[@data-panel="catalog"]/*[1][self::p[contains(@class,"field-hint--restricted")]]'));
+        self::assertCount(1, $xpath->query('//section[@data-panel="gigachat"]/fieldset[@disabled]//input[@name="answer_dir"]'));
+        self::assertCount(1, $xpath->query('//section[@data-panel="gigachat"]//select[@name="gigachat_credential_id" and not(ancestor::fieldset[@disabled])]'));
+        self::assertCount(1, $xpath->query('//section[@data-panel="gigachat"]/p[contains(@class,"field-hint--restricted")]/following-sibling::fieldset[1]//input[@name="answer_dir"]'));
         self::assertCount(0, $xpath->query('//section[@data-panel="gigachat"]//input[@name="gigachat_max_tokens"]'));
         self::assertCount(0, $xpath->query('//section[@data-panel="telegram"]/fieldset[@disabled]//textarea[@name="telegram_text_before" or @name="telegram_text_after"]'));
         self::assertCount(2, $xpath->query('//section[@data-panel="telegram"]/textarea | //section[@data-panel="telegram"]/label/textarea'));
-        self::assertCount(1, $xpath->query('//section[@data-panel="telegram"]/fieldset[@disabled]//input[@name="telegram_chat_id"]'));
-        self::assertCount(5, $xpath->query('//section[@data-panel]/p[contains(@class,"field-hint--restricted") and contains(text(),"Для изменения параметров обратитесь к администратору")]'));
+        self::assertCount(0, $xpath->query('//section[@data-panel="telegram"]//fieldset[@disabled] | //section[@data-panel="telegram"]//*[@disabled]'));
+        self::assertCount(0, $xpath->query('//section[@data-panel="telegram"]/p[contains(@class,"field-hint--restricted")]'));
+        self::assertCount(2, $xpath->query('//section[@data-panel]/p[contains(@class,"field-hint--restricted") and contains(text(),"Для изменения параметров обратитесь к администратору")]'));
         self::assertCount(0, $xpath->query('//section[@data-panel="prompt"]//fieldset[@disabled]'));
-        self::assertLessThan(strpos($html, 'Для изменения параметров обратитесь к администратору', strpos($html, 'data-panel="telegram"')), strpos($html, 'name="telegram_text_after"'));
         foreach (['check-telegram', 'send-digest', 'run'] as $action) {
             $button = '//section[@data-panel="telegram"]//button[@formaction="/bots/bot/' . $action . '"]';
             self::assertCount(1, $xpath->query($button));
             self::assertCount(0, $xpath->query('//section[@data-panel="telegram"]//fieldset[@disabled]//button[@formaction="/bots/bot/' . $action . '"]'));
+        }
+    }
+
+    public function testTelegramTextLabelsAreTheSameForBothRoles(): void
+    {
+        foreach (['user', 'admin'] as $role) {
+            $controller = $this->controller($this->database(), $role);
+            $request = (new ServerRequestFactory())->createServerRequest('GET', '/bots/bot');
+            $html = (string) $controller->show($request, (new ResponseFactory())->createResponse(), ['id' => 'bot'])->getBody();
+
+            self::assertStringContainsString('Текст до ответа ИИ', $html);
+            self::assertStringContainsString('Текст после ответа ИИ', $html);
+            self::assertStringNotContainsString('Текст до ответа провайдера ИИ', $html);
+            self::assertStringNotContainsString('Текст после ответа провайдера ИИ', $html);
+
+            if ($role === 'admin') {
+                $document = new DOMDocument();
+                @$document->loadHTML('<?xml encoding="UTF-8">' . $html);
+                $xpath = new DOMXPath($document);
+                self::assertCount(0, $xpath->query('//section[@data-panel="catalog" or @data-panel="gigachat"]//fieldset[@disabled]'));
+            }
         }
     }
 
@@ -153,11 +204,12 @@ final class BotAccessTest extends TestCase
         self::assertSame(0, (int) $pdo->query("SELECT telegram_markdown_input FROM bots WHERE id = 'bot'")->fetchColumn());
     }
 
-    public function testUserTelegramActionsUseSavedRecipientsAndConnection(): void
+    public function testUserTelegramActionsUseSelectedRecipientAndConnection(): void
     {
         $pdo = $this->database();
         $credentials = new CredentialRepository($pdo, new Crypto(str_repeat('a', 32)));
         $id = $credentials->create('telegram', 'Telegram', ['bot_token' => 'saved-token']);
+        $selectedId = $credentials->create('telegram', 'Другой Telegram', ['bot_token' => 'selected-token']);
         $statement = $pdo->prepare("UPDATE bots SET telegram_credential_id = ?, telegram_chat_id = 'safe-chat', answer_dir = 'tests/fixtures/digests', telegram_send_mode = 'text' WHERE id = 'bot'");
         $statement->execute([$id]);
         $history = [];
@@ -169,41 +221,51 @@ final class BotAccessTest extends TestCase
         $stack->push(Middleware::history($history));
         $controller = $this->controller($pdo, 'user', new TelegramClient('https://telegram.example', new Client(['handler' => $stack])));
         $body = [
-            '_tab' => 'telegram', 'telegram_credential_id' => 'forged', 'telegram_chat_id' => 'other-chat',
-            'answer_dir' => 'invalid/path', 'telegram_send_mode' => 'document',
+            '_tab' => 'telegram', 'telegram_credential_id' => $selectedId, 'telegram_chat_id' => 'other-chat',
+            'answer_dir' => 'invalid/path', 'telegram_send_mode' => 'text', 'telegram_thread_id' => '42',
+            'telegram_parse_mode' => 'HTML',
             'telegram_text_before' => 'before', 'telegram_text_after' => 'after',
         ];
         $request = (new ServerRequestFactory())->createServerRequest('POST', '/bots/bot/check-telegram')->withParsedBody($body);
         $response = $controller->checkTelegram($request, (new ResponseFactory())->createResponse(), ['id' => 'bot']);
-        self::assertStringContainsString('safe-chat', (string) $response->getBody());
+        self::assertStringContainsString('other-chat', (string) $response->getBody());
         $response = $controller->sendDigest($request, (new ResponseFactory())->createResponse(), ['id' => 'bot']);
         self::assertStringContainsString('Дайджест отправлен', (string) $response->getBody());
         self::assertCount(3, $history);
         foreach ([$history[1], $history[2]] as $call) {
-            self::assertSame('/botsaved-token/sendMessage', $call['request']->getUri()->getPath());
+            self::assertSame('/botselected-token/sendMessage', $call['request']->getUri()->getPath());
             $payload = json_decode((string) $call['request']->getBody(), true);
-            self::assertSame('safe-chat', $payload['chat_id']);
+            self::assertSame('other-chat', $payload['chat_id']);
+            self::assertSame(42, $payload['message_thread_id']);
         }
         $digest = json_decode((string) $history[2]['request']->getBody(), true);
         self::assertStringContainsString('before', $digest['text']);
         self::assertStringContainsString('after', $digest['text']);
     }
 
-    public function testUserCannotTestAnUnsavedRecipient(): void
+    public function testUserCanFindRecipientWhenChatIdIsEmpty(): void
     {
         $pdo = $this->database();
         $pdo->exec("UPDATE bots SET telegram_chat_id = '' WHERE id = 'bot'");
+        $credentials = new CredentialRepository($pdo, new Crypto(str_repeat('a', 32)));
+        $id = $credentials->create('telegram', 'Telegram', ['bot_token' => 'token']);
         $history = [];
-        $stack = HandlerStack::create(new MockHandler([]));
+        $stack = HandlerStack::create(new MockHandler([
+            new Response(200, [], '{"ok":true,"result":{"id":1,"username":"bot"}}'),
+            new Response(200, [], '{"ok":true,"result":[{"message":{"chat":{"id":12345,"first_name":"Пользователь","type":"private"}}}]}'),
+        ]));
         $stack->push(Middleware::history($history));
         $controller = $this->controller($pdo, 'user', new TelegramClient('https://telegram.example', new Client(['handler' => $stack])));
-        $request = (new ServerRequestFactory())->createServerRequest('POST', '/bots/bot/check-telegram')->withParsedBody(['telegram_chat_id' => 'other-chat']);
+        $request = (new ServerRequestFactory())->createServerRequest('POST', '/bots/bot/check-telegram')->withParsedBody([
+            'telegram_credential_id' => $id, 'telegram_chat_id' => '',
+        ]);
         $response = $controller->checkTelegram($request, (new ResponseFactory())->createResponse(), ['id' => 'bot']);
-        self::assertStringContainsString('Администратору нужно указать получателя', (string) $response->getBody());
-        self::assertCount(0, $history);
+        self::assertStringContainsString('name="telegram_chat_id" value="12345"', (string) $response->getBody());
+        self::assertCount(2, $history);
+        self::assertSame('/bottoken/getUpdates', $history[1]['request']->getUri()->getPath());
     }
 
-    public function testUserRunUsesSavedGigaChatConnectionAndCatalog(): void
+    public function testUserRunUsesSelectedGigaChatConnectionAndSavedCatalog(): void
     {
         $pdo = $this->database();
         $credentials = new CredentialRepository($pdo, new Crypto(str_repeat('a', 32)));
@@ -221,7 +283,7 @@ final class BotAccessTest extends TestCase
         $stack->push(Middleware::history($history));
         $controller = $this->controller($pdo, 'user', null, new GigachatClient(null, new Client(['handler' => $stack])));
         $request = (new ServerRequestFactory())->createServerRequest('POST', '/bots/bot/run')->withParsedBody([
-            '_tab' => 'telegram', 'gigachat_credential_id' => 'forged', 'catalog_path' => 'invalid/path',
+            '_tab' => 'telegram', 'gigachat_credential_id' => $id, 'catalog_path' => 'invalid/path',
             'answer_dir' => 'tests/fixtures/digests', 'gigachat_temperature' => '2', 'prompt_template' => 'Промпт',
             'catalog_max_chars' => '60000',
         ]);
@@ -240,6 +302,8 @@ final class BotAccessTest extends TestCase
         $controller = $this->controller($pdo, 'user');
         $request = (new ServerRequestFactory())->createServerRequest('POST', '/bots/bot')->withParsedBody([
             '_tab' => 'prompt', 'catalog_max_chars' => '1', 'prompt_template' => 'проверка',
+            'name' => 'Бот', 'slug' => 'digest-test', 'timezone' => 'UTC',
+            'schedule_mode' => 'cron', 'schedule_hour' => '9', 'schedule_minute' => '30', 'schedule_days' => ['1', '2'],
             'telegram_text_before' => 'до', 'telegram_text_after' => 'после',
         ]);
         $html = (string) $controller->update($request, (new ResponseFactory())->createResponse(), ['id' => 'bot'])->getBody();
@@ -263,6 +327,54 @@ final class BotAccessTest extends TestCase
         $bot = $pdo->query("SELECT schedule_mode, interval_seconds FROM bots WHERE id = 'bot'")->fetch();
         self::assertSame('interval', $bot['schedule_mode']);
         self::assertSame(900, (int) $bot['interval_seconds']);
+    }
+
+    public function testUserCanSaveWeeklySchedule(): void
+    {
+        $pdo = $this->database();
+        $controller = $this->controller($pdo, 'user');
+        $request = (new ServerRequestFactory())->createServerRequest('POST', '/bots/bot')->withParsedBody([
+            '_tab' => 'schedule', 'name' => 'Бот', 'slug' => 'digest-test', 'timezone' => 'UTC',
+            'schedule_mode' => 'cron', 'schedule_hour' => '14', 'schedule_minute' => '45',
+            'schedule_days' => ['1', '3', '5'], 'catalog_max_chars' => '60000',
+        ]);
+        $response = $controller->update($request, (new ResponseFactory())->createResponse(), ['id' => 'bot']);
+        self::assertSame(302, $response->getStatusCode());
+        self::assertSame('/bots/bot#schedule', $response->getHeaderLine('Location'));
+        self::assertSame('45 14 * * 1,3,5', $pdo->query("SELECT cron_expr FROM bots WHERE id = 'bot'")->fetchColumn());
+    }
+
+    public function testUserCanCheckSavedCatalogButCannotReplaceItsSettingsInRequest(): void
+    {
+        $pdo = $this->database();
+        $pdo->exec("UPDATE bots SET catalog_path = 'tests/fixtures/digests', catalog_include_glob = '*.txt', catalog_max_files = 10 WHERE id = 'bot'");
+        $controller = $this->controller($pdo, 'user');
+        $audit = new AuditRepository($pdo);
+        $session = new Session(['path' => '/tmp', 'lifetime' => 3600], ['url' => 'http://localhost']);
+        $auth = new Auth(new UserRepository($pdo), $audit, $session);
+        $auth->login(['id' => 'user', 'username' => 'user', 'role' => 'user']);
+        $container = new Container();
+        $container->set(GuestMiddleware::class, new GuestMiddleware($auth));
+        $container->set(AuthMiddleware::class, new AuthMiddleware($auth, $session));
+        $container->set(AdminMiddleware::class, new AdminMiddleware($auth));
+        $container->set(BotController::class, $controller);
+        $app = AppFactory::createFromContainer($container);
+        (require dirname(__DIR__, 2) . '/config/routes.php')($app, $container);
+        $app->addRoutingMiddleware();
+        $app->addErrorMiddleware(false, false, false);
+
+        $request = (new ServerRequestFactory())->createServerRequest('POST', '/bots/bot/check-catalog')->withParsedBody([
+            'name' => 'Бот', 'slug' => 'digest-test', 'timezone' => 'UTC',
+            'catalog_path' => 'invalid/path', 'catalog_include_glob' => '*.md', 'catalog_max_chars' => '60000',
+            'schedule_mode' => 'manual',
+        ]);
+        $response = $app->handle($request);
+        self::assertSame(200, $response->getStatusCode());
+        $html = (string) $response->getBody();
+        self::assertStringContainsString('first.txt', $html);
+        self::assertStringContainsString('second.txt', $html);
+        self::assertStringNotContainsString('invalid/path', $html);
+        self::assertSame('tests/fixtures/digests', $pdo->query("SELECT catalog_path FROM bots WHERE id = 'bot'")->fetchColumn());
     }
 
     public function testConnectionTokenLimitIsUsedForManualAndScheduledRuns(): void
@@ -319,7 +431,7 @@ final class BotAccessTest extends TestCase
         self::assertSame(8192, (int) $pdo->query("SELECT gigachat_max_tokens FROM bots WHERE id = 'bot'")->fetchColumn());
     }
 
-    public function testDashboardLinksAreOnlyAvailableToAdministrator(): void
+    public function testDashboardShowsCredentialLinksToBothRolesAndJournalOnlyToAdmin(): void
     {
         $twig = Twig::create(dirname(__DIR__, 2) . '/templates');
         $stats = ['bots' => 1, 'requests_today' => 1, 'sends_today' => 2, 'telegram' => 1, 'gigachat' => 1, 'next_run' => null];
@@ -327,10 +439,12 @@ final class BotAccessTest extends TestCase
         $user = $twig->getEnvironment()->render('home.twig', $context + ['current_user' => ['role' => 'user']]);
         $admin = $twig->getEnvironment()->render('home.twig', $context + ['current_user' => ['role' => 'admin']]);
 
-        foreach (['/credentials#telegram', '/credentials#gigachat', '/journal?category=send'] as $link) {
-            self::assertStringNotContainsString('href="' . $link, $user);
+        foreach (['/credentials#telegram', '/credentials#gigachat'] as $link) {
+            self::assertStringContainsString('href="' . $link, $user);
             self::assertStringContainsString('href="' . $link, $admin);
         }
+        self::assertStringNotContainsString('href="/journal?category=send', $user);
+        self::assertStringContainsString('href="/journal?category=send', $admin);
         self::assertStringContainsString('href="/bots"', $user);
     }
 

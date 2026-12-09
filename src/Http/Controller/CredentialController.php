@@ -241,6 +241,9 @@ final class CredentialController
         $name = trim((string) ($body['name'] ?? ''));
         $type = (string) $credential['type'];
         $payload = $this->credentials->payload($credential);
+        if ($type === 'gigachat' && !$this->auth->isAdmin()) {
+            unset($body['provider_type'], $body['api_url'], $body['openai_api_url'], $body['api_key']);
+        }
         $botUsername = trim((string) ($body['bot_username'] ?? $payload['bot_username'] ?? ''));
         $proxy = $this->proxyInput($body);
         $provider = (string) ($body['provider_type'] ?? $payload['provider_type'] ?? 'gigachat');
@@ -283,7 +286,7 @@ final class CredentialController
             $payload['provider_type'] = $provider;
             $payload['temperature'] = $temperature;
             $payload['max_tokens'] = $maxTokens;
-            if ($provider === 'openai') {
+            if ($provider === 'openai' && $this->auth->isAdmin()) {
                 $payload['openai_api_url'] = trim((string) ($body['openai_api_url'] ?? OpenAiClient::endpoint($payload)));
                 $payload['openai_full_url'] = true;
                 $apiKey = trim((string) ($body['api_key'] ?? ''));
@@ -294,7 +297,9 @@ final class CredentialController
             $payload['client_id'] = trim((string) ($body['client_id'] ?? $payload['client_id'] ?? ''));
             $payload['scope'] = trim((string) ($body['scope'] ?? $payload['scope'] ?? 'GIGACHAT_API_PERS'));
             $payload['auth_url'] = trim((string) ($body['auth_url'] ?? $payload['auth_url'] ?? ''));
-            $payload['api_url'] = trim((string) ($body['api_url'] ?? $payload['api_url'] ?? ''));
+            if ($this->auth->isAdmin()) {
+                $payload['api_url'] = trim((string) ($body['api_url'] ?? $payload['api_url'] ?? ''));
+            }
 
             $secret = trim((string) ($body['client_secret'] ?? ''));
             if ($secret !== '') {

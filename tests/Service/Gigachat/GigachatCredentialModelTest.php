@@ -31,6 +31,21 @@ use Slim\Views\Twig;
 
 final class GigachatCredentialModelTest extends TestCase
 {
+    /** @var array<string, mixed> */
+    private array $previousSession;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->previousSession = $_SESSION ?? [];
+    }
+
+    protected function tearDown(): void
+    {
+        $_SESSION = $this->previousSession;
+        parent::tearDown();
+    }
+
     public function testMigrationChoosesModelOfMostRecentlyUpdatedEnabledBot(): void
     {
         $pdo = $this->database();
@@ -90,6 +105,7 @@ final class GigachatCredentialModelTest extends TestCase
         $users = new UserRepository($pdo);
         $session = new Session(['path' => '/tmp', 'lifetime' => 3600], ['url' => 'http://localhost']);
         $auth = new Auth($users, $audit, $session);
+        $auth->login(['id' => 'admin', 'role' => 'admin']);
         $twig = Twig::create(dirname(__DIR__, 3) . '/templates');
         $history = [];
         $responses = [];
@@ -170,6 +186,7 @@ final class GigachatCredentialModelTest extends TestCase
         $users = new UserRepository($pdo);
         $session = new Session(['path' => '/tmp', 'lifetime' => 3600], ['url' => 'http://localhost']);
         $auth = new Auth($users, $audit, $session);
+        $auth->login(['id' => 'admin', 'role' => 'admin']);
         $twig = Twig::create(dirname(__DIR__, 3) . '/templates');
         $history = [];
         $stack = HandlerStack::create(new MockHandler([
@@ -241,6 +258,7 @@ final class GigachatCredentialModelTest extends TestCase
         $audit = new AuditRepository($pdo);
         $session = new Session(['path' => '/tmp', 'lifetime' => 3600], ['url' => 'http://localhost']);
         $auth = new Auth(new UserRepository($pdo), $audit, $session);
+        $auth->login(['id' => 'admin', 'role' => 'admin']);
         $twig = Twig::create(dirname(__DIR__, 3) . '/templates');
         $controller = new CredentialController($credentials, $audit, $auth, $session, $twig, new GigachatClient());
         $id = $credentials->create('gigachat', 'ИИ', [

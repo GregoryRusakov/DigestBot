@@ -11,15 +11,18 @@ const control = (dataset = {}) => ({
     dataset,
     value: '',
     disabled: false,
+    hasAttribute(name) { return name === 'data-admin-only' && this.adminOnly === true; },
     addEventListener(name, callback) { this[name] = callback; },
 });
 const select = control();
 select.value = 'gigachat';
 const gigaInput = control();
 const openInput = control();
+const restrictedInput = control();
+restrictedInput.adminOnly = true;
 const groups = [
     {dataset: {providerFields: 'gigachat'}, querySelectorAll: () => [gigaInput]},
-    {dataset: {providerFields: 'openai'}, querySelectorAll: () => [openInput]},
+    {dataset: {providerFields: 'openai'}, querySelectorAll: () => [openInput, restrictedInput]},
 ];
 const links = [control({providerPreset: 'openai'}), control({providerPreset: 'deepseek'})];
 const url = control();
@@ -40,6 +43,7 @@ select.change();
 assert.equal(groups[0].hidden, true);
 assert.equal(gigaInput.disabled, true);
 assert.equal(openInput.disabled, false);
+assert.equal(restrictedInput.disabled, true);
 links[0].click({preventDefault() {}});
 assert.equal(url.value, 'https://api.openai.com/v1/chat/completions');
 assert.equal(model.value, 'gpt-4o-mini');
