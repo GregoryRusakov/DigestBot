@@ -14,7 +14,7 @@
     </div>
 
     {% if current_user.role == 'admin' %}
-        <form method="get" action="/bots" class="filters js-autoform" data-owner-filter="{{ current_user.id }}">
+        <form method="get" action="/bots" class="filters js-autoform" data-owner-filter="{{ current_user.id }}" data-migrate-owner-filter="{{ migrate_owner_filter ? '1' : '0' }}">
             <label class="field field--inline field--row">
                 <span class="field-label">Владелец</span>
                 <select name="owner">
@@ -26,8 +26,26 @@
             </label>
             <noscript><button type="submit" class="button button--ghost">Показать</button></noscript>
         </form>
+        <script>
+            (() => {
+                const form = document.querySelector('[data-migrate-owner-filter="1"]');
+                if (!form) return;
+                try {
+                    const owner = form.querySelector('select[name="owner"]');
+                    const saved = localStorage.getItem(`bot-owner-filter:${form.dataset.ownerFilter}`);
+                    if (saved && Array.from(owner.options).some((option) => option.value === saved)) {
+                        owner.value = saved;
+                        document.documentElement.classList.add('owner-filter-migrating');
+                        form.submit();
+                    }
+                } catch (e) {
+                    document.documentElement.classList.remove('owner-filter-migrating');
+                }
+            })();
+        </script>
     {% endif %}
 
+    <div class="bot-list">
     {% if bots is empty %}
         <div class="empty">
             {% if filter_owner is not empty %}
@@ -109,4 +127,5 @@
         </table>
         </div>
     {% endif %}
+    </div>
 {% endblock %}

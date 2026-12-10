@@ -1168,6 +1168,10 @@ a.button {
 
 /* ── Фильтры журнала ──────────────────────────────────── */
 
+.owner-filter-migrating .bot-list {
+    visibility: hidden;
+}
+
 .filters {
     display: flex;
     flex-wrap: wrap;

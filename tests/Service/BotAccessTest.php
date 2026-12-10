@@ -183,11 +183,26 @@ final class BotAccessTest extends TestCase
         $responses = new ResponseFactory();
         $request = $factory->createServerRequest('GET', '/bots')->withQueryParams(['owner' => 'other']);
 
-        $html = (string) $this->controller($pdo, 'admin')->index($request, $responses->createResponse())->getBody();
+        $admin = $this->controller($pdo, 'admin');
+        $response = $admin->index($request, $responses->createResponse());
+        $html = (string) $response->getBody();
+        self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
         self::assertStringContainsString('name="owner"', $html);
         self::assertStringContainsString('value="other" selected', $html);
         self::assertStringContainsString('Чужой бот', $html);
         self::assertStringNotContainsString('digest-test', $html);
+        $cookieName = 'bot_owner_' . hash('sha256', 'user');
+        self::assertStringContainsString($cookieName . '=other;', $response->getHeaderLine('Set-Cookie'));
+
+        $savedRequest = $factory->createServerRequest('GET', '/bots')->withCookieParams([$cookieName => 'other']);
+        $html = (string) $admin->index($savedRequest, $responses->createResponse())->getBody();
+        self::assertStringContainsString('Чужой бот', $html);
+        self::assertStringNotContainsString('digest-test', $html);
+        self::assertStringContainsString('data-migrate-owner-filter="0"', $html);
+        $reset = $admin->index($savedRequest->withQueryParams(['owner' => '']), $responses->createResponse());
+        self::assertStringContainsString($cookieName . '=;', $reset->getHeaderLine('Set-Cookie'));
+        self::assertStringContainsString('digest-test', (string) $reset->getBody());
+        self::assertStringContainsString('Чужой бот', (string) $reset->getBody());
 
         $html = (string) $this->controller($pdo, 'user')->index($request, $responses->createResponse())->getBody();
         self::assertStringNotContainsString('name="owner"', $html);

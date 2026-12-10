@@ -7,10 +7,13 @@ const start = app.indexOf('function initAutoForms()');
 const end = app.indexOf('/** Переключение светлой', start);
 assert.ok(start >= 0 && end > start);
 const storage = new Map();
+const template = fs.readFileSync('templates/bots/index.twig', 'utf8');
+const migration = template.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+assert.ok(migration);
 
-function page(admin, search = '', options = ['', 'first', 'second'], blocked = false) {
+function page(admin, migrate = true, options = ['', 'first', 'second'], blocked = false) {
     const owner = {
-        value: new URLSearchParams(search).get('owner') || '',
+        value: '',
         options: options.map((value) => ({value})),
         addEventListener(name, callback) { this[name] = callback; },
     };
@@ -25,29 +28,38 @@ function page(admin, search = '', options = ['', 'first', 'second'], blocked = f
         getItem(key) { if (blocked) throw new Error('blocked'); return storage.get(key) ?? null; },
         setItem(key, value) { if (blocked) throw new Error('blocked'); storage.set(key, value); },
     };
-    const document = {querySelectorAll() { return [form]; }};
+    const classes = new Set();
+    const document = {
+        querySelectorAll() { return [form]; },
+        querySelector() { return migrate ? form : null; },
+        documentElement: {classList: {add(value) { classes.add(value); }, remove(value) { classes.delete(value); }}},
+    };
+    const window = {
+        location: {reload() { this.reloaded = true; }},
+        addEventListener(name, callback) { this[name] = callback; },
+    };
+    vm.runInNewContext(migration, {document, localStorage});
     vm.runInNewContext(app.slice(start, end) + '\ninitAutoForms();', {
-        document, localStorage, window: {location: {search}}, URLSearchParams,
+        document, window,
     });
-    return {owner, form};
+    return {owner, form, classes, window};
 }
 
-const first = page('admin');
-first.owner.value = 'first';
-first.owner.change();
-assert.equal(first.form.submitted, 1);
+storage.set('bot-owner-filter:admin', 'first');
 const restored = page('admin');
 assert.equal(restored.owner.value, 'first');
 assert.equal(restored.form.submitted, 1);
+assert.equal(restored.classes.has('owner-filter-migrating'), true);
 assert.equal(page('other-admin').form.submitted, 0);
-assert.equal(page('admin', '', ['', 'second']).form.submitted, 0);
-const reset = page('admin', '?owner=first');
-reset.owner.value = '';
-reset.owner.change();
-assert.equal(page('admin').form.submitted, 0);
-assert.equal(page('admin', '?owner=second').owner.value, 'second');
-assert.equal(page('admin').owner.value, 'second');
-const unavailable = page('admin', '', ['', 'first', 'second'], true);
+assert.equal(page('admin', true, ['', 'second']).form.submitted, 0);
+assert.equal(page('admin', false).form.submitted, 0);
+const unavailable = page('admin', true, ['', 'first', 'second'], true);
 unavailable.owner.change();
 assert.equal(unavailable.form.submitted, 1);
-console.log('Сохранение фильтра владельца проверено.');
+assert.equal(unavailable.classes.has('owner-filter-migrating'), true);
+const history = page('admin', false);
+history.window.pagehide();
+assert.equal(history.classes.has('owner-filter-migrating'), true);
+history.window.pageshow({persisted: true});
+assert.equal(history.window.location.reloaded, true);
+console.log('Перенос сохранённого фильтра владельца проверен.');

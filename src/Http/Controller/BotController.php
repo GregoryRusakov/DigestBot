@@ -66,10 +66,18 @@ final class BotController
 
     public function index(Request $request, Response $response): Response
     {
+        $response = $response->withHeader('Cache-Control', 'no-store');
         $isAdmin = $this->auth->isAdmin();
-        $ownerFilter = $isAdmin && is_string($request->getQueryParams()['owner'] ?? null)
-            ? trim($request->getQueryParams()['owner'])
-            : '';
+        $cookieName = 'bot_owner_' . hash('sha256', $this->userId() ?? '');
+        $queryOwner = $request->getQueryParams()['owner'] ?? null;
+        $savedOwner = $request->getCookieParams()[$cookieName] ?? null;
+        $ownerFilter = $isAdmin && is_string($queryOwner)
+            ? trim($queryOwner)
+            : ($isAdmin && is_string($savedOwner) ? trim($savedOwner) : '');
+        if ($isAdmin && is_string($queryOwner) && strlen($ownerFilter) <= 128) {
+            $response = $response->withAddedHeader('Set-Cookie', $cookieName . '=' . rawurlencode($ownerFilter)
+                . '; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax');
+        }
         $bots = $isAdmin && $ownerFilter === ''
             ? $this->bots->all()
             : $this->bots->allForOwner($isAdmin ? $ownerFilter : ($this->userId() ?? ''));
@@ -81,6 +89,7 @@ final class BotController
             }, $bots),
             'owners' => $isAdmin ? $this->users->ownerOptions() : [],
             'filter_owner' => $ownerFilter,
+            'migrate_owner_filter' => $isAdmin && !is_string($queryOwner) && !is_string($savedOwner),
         ]);
     }
 
