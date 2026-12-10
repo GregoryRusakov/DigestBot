@@ -174,6 +174,32 @@ final class BotAccessTest extends TestCase
         self::assertStringContainsString('Чужой бот', $html);
     }
 
+    public function testOnlyAdministratorCanFilterBotsByOwner(): void
+    {
+        $pdo = $this->database();
+        $pdo->exec("INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES ('other', 'owner-two', 'hash', 'user', 2, 2)");
+        $pdo->exec("INSERT INTO bots (id, slug, name, created_at, updated_at, owner_id) VALUES ('other-bot', 'other-bot', 'Чужой бот', 1, 1, 'other')");
+        $factory = new ServerRequestFactory();
+        $responses = new ResponseFactory();
+        $request = $factory->createServerRequest('GET', '/bots')->withQueryParams(['owner' => 'other']);
+
+        $html = (string) $this->controller($pdo, 'admin')->index($request, $responses->createResponse())->getBody();
+        self::assertStringContainsString('name="owner"', $html);
+        self::assertStringContainsString('value="other" selected', $html);
+        self::assertStringContainsString('Чужой бот', $html);
+        self::assertStringNotContainsString('digest-test', $html);
+
+        $html = (string) $this->controller($pdo, 'user')->index($request, $responses->createResponse())->getBody();
+        self::assertStringNotContainsString('name="owner"', $html);
+        self::assertStringContainsString('digest-test', $html);
+        self::assertStringNotContainsString('Чужой бот', $html);
+
+        $request = $request->withQueryParams(['owner' => 'missing']);
+        $html = (string) $this->controller($pdo, 'admin')->index($request, $responses->createResponse())->getBody();
+        self::assertStringContainsString('Ботов не найдено', $html);
+        self::assertStringNotContainsString('Чужой бот', $html);
+    }
+
     public function testUserCanSaveAllowedSettingsButCannotChangeProtectedSettings(): void
     {
         $pdo = $this->database();
@@ -462,11 +488,16 @@ final class BotAccessTest extends TestCase
         $request = (new ServerRequestFactory())->createServerRequest('POST', '/bots/bot/run')->withParsedBody([
             '_tab' => 'prompt', 'gigachat_credential_id' => $id, 'catalog_path' => 'invalid/path',
             'answer_dir' => 'tests/fixtures/digests', 'gigachat_temperature' => '2', 'prompt_template' => 'Промпт',
-            'catalog_max_chars' => '60000',
+            'catalog_max_chars' => '60000', 'system_prompt' => 'Системная инструкция',
         ]);
         $response = $controller->run($request, (new ResponseFactory())->createResponse(), ['id' => 'bot']);
         self::assertStringContainsString('Ответ модели', (string) $response->getBody());
         self::assertStringContainsString('data-active-tab="prompt"', (string) $response->getBody());
+        $document = new DOMDocument();
+        @$document->loadHTML('<?xml encoding="UTF-8">' . (string) $response->getBody());
+        $xpath = new DOMXPath($document);
+        self::assertCount(2, $xpath->query('//section[@data-panel="prompt"]//details[not(@open)]/pre'));
+        self::assertCount(1, $xpath->query('//section[@data-panel="prompt"]//pre[text()="Ответ модели" and not(ancestor::details)]'));
         self::assertCount(2, $history);
         self::assertSame('gigachat.example', $history[1]['request']->getUri()->getHost());
         $payload = json_decode((string) $history[1]['request']->getBody(), true);

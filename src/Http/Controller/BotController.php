@@ -66,11 +66,21 @@ final class BotController
 
     public function index(Request $request, Response $response): Response
     {
+        $isAdmin = $this->auth->isAdmin();
+        $ownerFilter = $isAdmin && is_string($request->getQueryParams()['owner'] ?? null)
+            ? trim($request->getQueryParams()['owner'])
+            : '';
+        $bots = $isAdmin && $ownerFilter === ''
+            ? $this->bots->all()
+            : $this->bots->allForOwner($isAdmin ? $ownerFilter : ($this->userId() ?? ''));
+
         return $this->twig->render($response, 'bots/index.twig', [
             'bots' => array_map(static function (array $bot): array {
                 $bot['schedule_display'] = Schedule::fromExpression($bot['cron_expr']);
                 return $bot;
-            }, $this->auth->isAdmin() ? $this->bots->all() : $this->bots->allForOwner($this->userId() ?? '')),
+            }, $bots),
+            'owners' => $isAdmin ? $this->users->ownerOptions() : [],
+            'filter_owner' => $ownerFilter,
         ]);
     }
 

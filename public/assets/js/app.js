@@ -440,8 +440,39 @@ function initRequestStatus() {
 /** Формы с классом js-autoform отправляются сразу после смены фильтра. */
 function initAutoForms() {
     document.querySelectorAll('form.js-autoform').forEach((form) => {
+        const owner = form.dataset.ownerFilter ? form.querySelector('select[name="owner"]') : null;
+        const storageKey = owner ? `bot-owner-filter:${form.dataset.ownerFilter}` : null;
+
+        if (owner) {
+            try {
+                const params = new URLSearchParams(window.location.search);
+                if (params.has('owner')) {
+                    if (Array.from(owner.options).some((option) => option.value === params.get('owner'))) {
+                        localStorage.setItem(storageKey, owner.value);
+                    }
+                } else {
+                    const saved = localStorage.getItem(storageKey);
+                    if (saved && Array.from(owner.options).some((option) => option.value === saved)) {
+                        owner.value = saved;
+                        form.submit();
+                    }
+                }
+            } catch (e) {
+                // Если хранилище недоступно, фильтр работает без сохранения.
+            }
+        }
+
         form.querySelectorAll('select, input[type="date"]').forEach((field) => {
-            field.addEventListener('change', () => form.submit());
+            field.addEventListener('change', () => {
+                if (field === owner) {
+                    try {
+                        localStorage.setItem(storageKey, owner.value);
+                    } catch (e) {
+                        // Фильтр остаётся доступен без сохранения.
+                    }
+                }
+                form.submit();
+            });
         });
     });
 }

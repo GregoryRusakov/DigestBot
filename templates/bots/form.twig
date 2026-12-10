@@ -522,12 +522,16 @@
                     </h2>
 
                     {% if prompt_preview.system is not empty %}
-                        <div class="result-label">Системное сообщение</div>
-                        <pre class="preview">{{ prompt_preview.system }}</pre>
+                        <details {% if not run_result.ok %}open{% endif %}>
+                            <summary class="result-label">Системное сообщение</summary>
+                            <pre class="preview">{{ prompt_preview.system }}</pre>
+                        </details>
                     {% endif %}
 
-                    <div class="result-label">Пользовательское сообщение</div>
-                    <pre class="preview">{{ prompt_preview.user }}</pre>
+                    <details {% if not run_result.ok %}open{% endif %}>
+                        <summary class="result-label">Пользовательское сообщение</summary>
+                        <pre class="preview">{{ prompt_preview.user }}</pre>
+                    </details>
                 </section>
             {% endif %}
         </section>

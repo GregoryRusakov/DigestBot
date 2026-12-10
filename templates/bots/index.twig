@@ -13,13 +13,32 @@
         {% endif %}
     </div>
 
+    {% if current_user.role == 'admin' %}
+        <form method="get" action="/bots" class="filters js-autoform" data-owner-filter="{{ current_user.id }}">
+            <label class="field field--inline field--row">
+                <span class="field-label">Владелец</span>
+                <select name="owner">
+                    <option value="">Все владельцы</option>
+                    {% for owner in owners %}
+                        <option value="{{ owner.id }}" {% if filter_owner == owner.id %}selected{% endif %}>{{ owner.username }}{% if not owner.is_active %} (отключён){% endif %}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <noscript><button type="submit" class="button button--ghost">Показать</button></noscript>
+        </form>
+    {% endif %}
+
     {% if bots is empty %}
         <div class="empty">
-            <h2>Ни одного бота</h2>
-            {% if current_user.role == 'admin' %}
+            {% if filter_owner is not empty %}
+                <h2>Ботов не найдено</h2>
+                <p>У выбранного владельца нет ботов.</p>
+            {% elseif current_user.role == 'admin' %}
+                <h2>Ни одного бота</h2>
                 <p>Начните с создания бота — потом добавите подключения и расписание.</p>
                 <p><a class="button" href="/bots/create">Создать ИИ бота</a></p>
             {% else %}
+                <h2>Ни одного бота</h2>
                 <p>У вас пока нет ИИ ботов. Обратитесь к администратору.</p>
             {% endif %}
         </div>
