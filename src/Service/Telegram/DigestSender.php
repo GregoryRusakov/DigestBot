@@ -61,7 +61,6 @@ final class DigestSender
         string $chatId,
         string $mode,
         string $format,
-        ?int $threadId,
         string $before = '',
         string $after = '',
     ): void {
@@ -84,7 +83,7 @@ final class DigestSender
             throw new RuntimeException('Файл пуст или не содержит текст UTF-8. Выберите отправку файлом.');
         }
 
-        $this->telegram->sendToChats($chatId, function (string $recipient) use ($token, $file, $content, $threadId, $format, $asDocument): void {
+        $this->telegram->sendToChats($chatId, function (string $recipient, ?int $threadId) use ($token, $file, $content, $format, $asDocument): void {
             if ($asDocument) {
                 $this->telegram->sendDocument($token, $recipient, basename($file), $content, $threadId);
                 return;

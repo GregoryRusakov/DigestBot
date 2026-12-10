@@ -54,7 +54,7 @@ final class DigestSenderTest extends TestCase
     {
         $sender = $this->sender([new Response(200, [], '{"ok":true,"result":{"message_id":1}}')]);
         $file = dirname(__DIR__, 2) . '/fixtures/digests/first.txt';
-        $sender->send($file, '123:AA', '42', 'auto', 'HTML', 7);
+        $sender->send($file, '123:AA', '42_7', 'auto', 'HTML');
 
         $request = $this->history[0]['request'];
         self::assertStringEndsWith('/sendMessage', (string) $request->getUri());
@@ -69,7 +69,7 @@ final class DigestSenderTest extends TestCase
     {
         $sender = $this->sender([new Response(200, [], '{"ok":true,"result":{"message_id":1}}')]);
         $file = dirname(__DIR__, 2) . '/fixtures/digests/first.txt';
-        $sender->send($file, '123:AA', '42', 'document', 'HTML', null);
+        $sender->send($file, '123:AA', '42', 'document', 'HTML');
 
         $request = $this->history[0]['request'];
         self::assertStringEndsWith('/sendDocument', (string) $request->getUri());
@@ -82,7 +82,7 @@ final class DigestSenderTest extends TestCase
         $sender = $this->sender([$success, $success]);
         $file = dirname(__DIR__, 2) . '/fixtures/digests/first.txt';
 
-        $sender->send($file, '123:AA', '42, -100500', 'text', 'HTML', null);
+        $sender->send($file, '123:AA', '42, -100500', 'text', 'HTML');
 
         self::assertCount(2, $this->history);
         self::assertSame('42', json_decode((string) $this->history[0]['request']->getBody(), true)['chat_id']);
@@ -95,13 +95,62 @@ final class DigestSenderTest extends TestCase
         $sender = $this->sender([$success, $success]);
         $file = dirname(__DIR__, 2) . '/fixtures/digests/first.txt';
 
-        $sender->send($file, '123:AA', '42, -100500', 'document', 'HTML', null);
+        $sender->send($file, '123:AA', '42, -100500', 'document', 'HTML');
 
         self::assertCount(2, $this->history);
         foreach (['42', '-100500'] as $index => $chatId) {
             $request = $this->history[$index]['request'];
             self::assertStringEndsWith('/sendDocument', (string) $request->getUri());
             self::assertStringContainsString("\r\n\r\n" . $chatId . "\r\n", (string) $request->getBody());
+        }
+    }
+
+    public function testEachTextRecipientUsesItsOwnTopic(): void
+    {
+        $success = new Response(200, [], '{"ok":true,"result":{"message_id":1}}');
+        $sender = $this->sender([$success, $success, $success]);
+        $file = dirname(__DIR__, 2) . '/fixtures/digests/first.txt';
+
+        $sender->send($file, '123:AA', '-100500_7, -100600_8, 42', 'text', 'HTML');
+
+        $first = json_decode((string) $this->history[0]['request']->getBody(), true);
+        $second = json_decode((string) $this->history[1]['request']->getBody(), true);
+        $third = json_decode((string) $this->history[2]['request']->getBody(), true);
+        self::assertSame('-100500', $first['chat_id']);
+        self::assertSame(7, $first['message_thread_id']);
+        self::assertSame('-100600', $second['chat_id']);
+        self::assertSame(8, $second['message_thread_id']);
+        self::assertSame('42', $third['chat_id']);
+        self::assertArrayNotHasKey('message_thread_id', $third);
+    }
+
+    public function testEachDocumentRecipientUsesItsOwnTopic(): void
+    {
+        $success = new Response(200, [], '{"ok":true,"result":{"message_id":1}}');
+        $sender = $this->sender([$success, $success]);
+        $file = dirname(__DIR__, 2) . '/fixtures/digests/first.txt';
+
+        $sender->send($file, '123:AA', '-100500_7, -100600_8', 'document', 'HTML');
+
+        foreach ([['-100500', '7'], ['-100600', '8']] as $index => [$chatId, $threadId]) {
+            $body = (string) $this->history[$index]['request']->getBody();
+            self::assertStringContainsString("\r\n\r\n" . $chatId . "\r\n", $body);
+            self::assertStringContainsString('name="message_thread_id"', $body);
+            self::assertStringContainsString("\r\n\r\n" . $threadId . "\r\n", $body);
+        }
+    }
+
+    public function testInvalidTopicIsRejectedBeforeSending(): void
+    {
+        $sender = $this->sender();
+        $file = dirname(__DIR__, 2) . '/fixtures/digests/first.txt';
+
+        try {
+            $sender->send($file, '123:AA', '42, -100500_wrong', 'text', 'HTML');
+            self::fail('Ожидалась ошибка формата темы.');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString('Неверный формат получателя: -100500_wrong', $e->getMessage());
+            self::assertCount(0, $this->history);
         }
     }
 
@@ -114,7 +163,7 @@ final class DigestSenderTest extends TestCase
         $file = dirname(__DIR__, 2) . '/fixtures/digests/first.txt';
 
         try {
-            $sender->send($file, '123:AA', '42, -100500', 'text', 'HTML', null);
+            $sender->send($file, '123:AA', '42, -100500', 'text', 'HTML');
             self::fail('Ожидалась ошибка отправки.');
         } catch (RuntimeException $e) {
             self::assertStringContainsString('42: Чат не найден', $e->getMessage());
@@ -129,7 +178,7 @@ final class DigestSenderTest extends TestCase
         $file = dirname(__DIR__, 2) . '/fixtures/digests/first.txt';
 
         try {
-            $sender->send($file, '123:AA', '42, , -100500', 'text', 'HTML', null);
+            $sender->send($file, '123:AA', '42, , -100500', 'text', 'HTML');
             self::fail('Ожидалась ошибка списка получателей.');
         } catch (RuntimeException $e) {
             self::assertStringContainsString('chat_id каждого получателя', $e->getMessage());
@@ -141,7 +190,7 @@ final class DigestSenderTest extends TestCase
     {
         $sender = $this->sender([new Response(200, [], '{"ok":true,"result":{"message_id":1}}')]);
         $file = dirname(__DIR__, 2) . '/fixtures/digests/first.txt';
-        $sender->send($file, '123:AA', '42', 'text', 'HTML', null, 'Вступление', 'Подпись');
+        $sender->send($file, '123:AA', '42', 'text', 'HTML', 'Вступление', 'Подпись');
 
         $body = json_decode((string) $this->history[0]['request']->getBody(), true);
         self::assertSame("Вступление\n\nПервый тестовый дайджест.\n\nПодпись", $body['text']);
@@ -151,7 +200,7 @@ final class DigestSenderTest extends TestCase
     {
         $sender = $this->sender([new Response(200, [], '{"ok":true,"result":{"message_id":1}}')]);
         $file = dirname(__DIR__, 2) . '/fixtures/digests/first.txt';
-        $sender->send($file, '123:AA', '42', 'text', 'MarkdownText', null, '**Важно**');
+        $sender->send($file, '123:AA', '42', 'text', 'MarkdownText', '**Важно**');
 
         $body = json_decode((string) $this->history[0]['request']->getBody(), true);
         self::assertStringStartsWith("Важно\n\n", $body['text']);
@@ -163,7 +212,7 @@ final class DigestSenderTest extends TestCase
     {
         $sender = $this->sender([new Response(200, [], '{"ok":true,"result":{"message_id":1}}')]);
         $file = dirname(__DIR__, 2) . '/fixtures/digests/first.txt';
-        $sender->send($file, '123:AA', '42', 'document', 'HTML', null, 'Вступление', 'Подпись');
+        $sender->send($file, '123:AA', '42', 'document', 'HTML', 'Вступление', 'Подпись');
 
         $body = (string) $this->history[0]['request']->getBody();
         self::assertStringContainsString("Вступление\n\nПервый тестовый дайджест.\n\nПодпись", $body);
@@ -173,7 +222,7 @@ final class DigestSenderTest extends TestCase
     {
         $sender = $this->sender([new Response(200, [], '{"ok":true,"result":{"message_id":1}}')]);
         $file = dirname(__DIR__, 2) . '/fixtures/digests/first.txt';
-        $sender->send($file, '123:AA', '42', 'auto', 'HTML', null, str_repeat('а', 4096));
+        $sender->send($file, '123:AA', '42', 'auto', 'HTML', str_repeat('а', 4096));
 
         self::assertStringEndsWith('/sendDocument', (string) $this->history[0]['request']->getUri());
     }

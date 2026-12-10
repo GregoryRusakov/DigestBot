@@ -267,29 +267,6 @@
                     <span class="field-hint">Markdown поддерживает жирный текст и курсив со звёздочками или подчёркиваниями. Для HTML и MarkdownV2 текст должен соответствовать выбранному формату Telegram.</span>
                 </label>
                 <label class="field">
-                    <span class="field-label">Тема (thread_id)</span>
-                    <input type="number" name="telegram_thread_id" value="{{ bot.telegram_thread_id }}"
-                           placeholder="необязательно">
-                    <span class="field-hint">
-                        Нужна только для супергрупп с темами (Topics). Номер темы виден в ссылке на сообщение:
-                        <code>t.me/c/…/<i>номер</i></code>. В личном чате и в группе без тем оставьте пустым.
-                        Одна тема применяется ко всем указанным получателям.
-                    </span>
-                </label>
-            </div>
-
-            <div class="grid-2">
-                <label class="field">
-                    <span class="field-label">Получатель (номер chat_id)</span>
-                    <input type="text" name="telegram_chat_id" value="{{ bot.telegram_chat_id }}"
-                           placeholder="123456789, -1001234567890">
-                    <span class="field-hint">
-                        Можно указать несколько chat_id через запятую, в том числе id групп Telegram.
-                        Чтобы отправлять сообщения в группу, добавьте в неё бота и разрешите ему писать.
-                        Не знаете chat_id? Напишите боту в Telegram<span data-telegram-name></span> любое слово, оставьте поле пустым и отправьте тестовое сообщение — бот найдёт чат и подставит id сам.
-                    </span>
-                </label>
-                <label class="field">
                     <span class="field-label">Режим отправки</span>
                     <select name="telegram_send_mode">
                         <option value="auto" {% if bot.telegram_send_mode == 'auto' %}selected{% endif %}>авто</option>
@@ -304,6 +281,20 @@
                 </label>
             </div>
 
+            <label class="field">
+                <span class="field-label">Получатели (номера chat_id)</span>
+                <input type="text" name="telegram_chat_id" value="{{ bot.telegram_chat_id }}"
+                       placeholder="123456789, -1001234567890_555">
+                <span class="field-hint">
+                    Можно указать несколько chat_id через запятую, в том числе id групп Telegram. ID группы обычно начинается с «-100».
+                    Для отправки в тему добавьте её номер через подчёркивание: <code>-1001234567890_555</code>.
+                    Номер темы виден в ссылке на сообщение: <code>t.me/c/…/<i>номер</i></code>.
+                    Для каждой группы можно указать свою тему. Ранее заданный номер темы больше не используется: перенесите его сюда вручную{% if bot.telegram_thread_id %} (ранее указан номер {{ bot.telegram_thread_id }}){% endif %}.
+                    Чтобы отправлять сообщения в группу, добавьте в неё бота и разрешите ему писать.
+                    Не знаете chat_id? Напишите боту в Telegram<span data-telegram-name></span> любое слово, оставьте поле пустым и отправьте тестовое сообщение — бот найдёт чат и подставит id сам.
+                </span>
+            </label>
+
             {% if not is_new %}
                 <div class="flash flash--info" data-wait-status="telegram-test" role="status" aria-live="polite" hidden>
                     Отправляем тестовое сообщение в Telegram. Ожидание ответа может занять от нескольких секунд до нескольких минут.
@@ -312,7 +303,7 @@
                     <button type="submit" class="link-button link-button--accent" data-wait-button="telegram-test"
                             formaction="/bots/{{ bot.id }}/check-telegram">Отправить тестовое сообщение получателям (chat_id)</button>
                 </div>
-                <p class="field-hint">Проверяет токен и отправляет пробное сообщение каждому указанному chat_id.</p>
+                <p class="field-hint">Нажмите на ссылку выше для проверки корректности настройки Telegram (будет отправлено пробное сообщение каждому указанному chat_id).</p>
                 <div class="flash flash--info" data-wait-status="telegram-digest" role="status" aria-live="polite" hidden>
                     Отправляем дайджест в Telegram. Ожидание ответа может занять от нескольких секунд до нескольких минут.
                 </div>

@@ -151,6 +151,9 @@ final class BotController
             $data['cron_expr'] = $bot['cron_expr'];
         }
         $data['telegram_note'] = $bot['telegram_note'];
+        if (!array_key_exists('telegram_thread_id', $body)) {
+            $data['telegram_thread_id'] = $bot['telegram_thread_id'];
+        }
         foreach (['telegram_proxy_enabled', 'telegram_proxy_host', 'telegram_proxy_port'] as $field) {
             $data[$field] = $bot[$field];
         }
@@ -454,7 +457,6 @@ final class BotController
                     (string) $data['telegram_chat_id'],
                     (string) $data['telegram_send_mode'],
                     !empty($data['telegram_markdown_input']) ? 'MarkdownText' : (string) $data['telegram_parse_mode'],
-                    $data['telegram_thread_id'],
                     (string) $data['telegram_text_before'],
                     (string) $data['telegram_text_after'],
                 );
@@ -557,8 +559,6 @@ final class BotController
 
         $result['ok'] = true;
         $chatId = trim((string) ($data['telegram_chat_id'] ?? ''));
-        $threadId = $data['telegram_thread_id'] ?? null;
-        $threadId = $threadId === null || $threadId === '' ? null : (int) $threadId;
 
         try {
             if ($chatId === '') {
@@ -594,7 +594,7 @@ final class BotController
                 return $result;
             }
 
-            $telegram->sendToChats($chatId, function (string $recipient) use ($telegram, $token, $threadId): void {
+            $telegram->sendToChats($chatId, function (string $recipient, ?int $threadId) use ($telegram, $token): void {
                 $telegram->sendMessage(
                     $token,
                     $recipient,

@@ -203,6 +203,7 @@ final class BotAccessTest extends TestCase
     public function testUserCanSaveAllowedSettingsButCannotChangeProtectedSettings(): void
     {
         $pdo = $this->database();
+        $pdo->exec("UPDATE bots SET telegram_thread_id = 23 WHERE id = 'bot'");
         $catalogBefore = $pdo->query("SELECT catalog_path, catalog_recursive, catalog_include_glob, catalog_exclude_glob, catalog_zip FROM bots WHERE id = 'bot'")->fetch();
         $credentials = new CredentialRepository($pdo, new Crypto(str_repeat('a', 32)));
         $credentialId = $credentials->create('gigachat', 'ИИ', [], 'GigaChat');
@@ -214,7 +215,7 @@ final class BotAccessTest extends TestCase
             'system_prompt' => 'новая система', 'prompt_template' => 'новый промпт',
             'catalog_max_chars' => '12345', 'answer_max_chars' => '500',
             'telegram_text_before' => 'до', 'telegram_text_after' => 'после',
-            'telegram_credential_id' => $telegramId, 'telegram_chat_id' => 'changed', 'telegram_thread_id' => '42',
+            'telegram_credential_id' => $telegramId, 'telegram_chat_id' => '-100500_42',
             'telegram_parse_mode' => 'MarkdownText', 'telegram_send_mode' => 'document', 'answer_dir' => 'changed',
             'catalog_path' => 'changed', 'catalog_recursive' => '1', 'catalog_include_glob' => '*.md',
             'catalog_exclude_glob' => '*.txt', 'catalog_max_files' => '42', 'catalog_sort' => 'name',
@@ -241,8 +242,8 @@ final class BotAccessTest extends TestCase
         self::assertSame($credentialId, $bot['gigachat_credential_id']);
         self::assertSame(0, (int) $bot['enabled']);
         self::assertSame($telegramId, $bot['telegram_credential_id']);
-        self::assertSame('changed', $bot['telegram_chat_id']);
-        self::assertSame(42, (int) $bot['telegram_thread_id']);
+        self::assertSame('-100500_42', $bot['telegram_chat_id']);
+        self::assertSame(23, (int) $bot['telegram_thread_id']);
         self::assertSame('HTML', $bot['telegram_parse_mode']);
         self::assertSame(1, (int) $bot['telegram_markdown_input']);
         self::assertSame('document', $bot['telegram_send_mode']);
@@ -424,21 +425,21 @@ final class BotAccessTest extends TestCase
         $stack->push(Middleware::history($history));
         $controller = $this->controller($pdo, 'user', new TelegramClient('https://telegram.example', new Client(['handler' => $stack])));
         $body = [
-            '_tab' => 'telegram', 'telegram_credential_id' => $selectedId, 'telegram_chat_id' => 'other-chat',
-            'answer_dir' => 'invalid/path', 'telegram_send_mode' => 'text', 'telegram_thread_id' => '42',
+            '_tab' => 'telegram', 'telegram_credential_id' => $selectedId, 'telegram_chat_id' => '-100500_42',
+            'answer_dir' => 'invalid/path', 'telegram_send_mode' => 'text', 'telegram_thread_id' => '99',
             'telegram_parse_mode' => 'HTML',
             'telegram_text_before' => 'before', 'telegram_text_after' => 'after',
         ];
         $request = (new ServerRequestFactory())->createServerRequest('POST', '/bots/bot/check-telegram')->withParsedBody($body);
         $response = $controller->checkTelegram($request, (new ResponseFactory())->createResponse(), ['id' => 'bot']);
-        self::assertStringContainsString('other-chat', (string) $response->getBody());
+        self::assertStringContainsString('-100500_42', (string) $response->getBody());
         $response = $controller->sendDigest($request, (new ResponseFactory())->createResponse(), ['id' => 'bot']);
         self::assertStringContainsString('Дайджест отправлен', (string) $response->getBody());
         self::assertCount(3, $history);
         foreach ([$history[1], $history[2]] as $call) {
             self::assertSame('/botselected-token/sendMessage', $call['request']->getUri()->getPath());
             $payload = json_decode((string) $call['request']->getBody(), true);
-            self::assertSame('other-chat', $payload['chat_id']);
+            self::assertSame('-100500', $payload['chat_id']);
             self::assertSame(42, $payload['message_thread_id']);
         }
         $digest = json_decode((string) $history[2]['request']->getBody(), true);

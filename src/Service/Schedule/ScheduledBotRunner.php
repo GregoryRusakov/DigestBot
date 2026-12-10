@@ -58,7 +58,6 @@ final class ScheduledBotRunner
             (string) $bot['telegram_chat_id'],
             (string) $bot['telegram_send_mode'],
             !empty($bot['telegram_markdown_input']) ? 'MarkdownText' : (string) $bot['telegram_parse_mode'],
-            $bot['telegram_thread_id'] === null ? null : (int) $bot['telegram_thread_id'],
             (string) $bot['telegram_text_before'],
             (string) $bot['telegram_text_after'],
         );

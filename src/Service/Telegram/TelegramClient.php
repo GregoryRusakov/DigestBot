@@ -104,7 +104,7 @@ final class TelegramClient
         return array_values($chats);
     }
 
-    /** @param callable(string): void $send */
+    /** @param callable(string, ?int): void $send */
     public function sendToChats(string $chatIds, callable $send): void
     {
         $chats = array_map('trim', explode(',', $chatIds));
@@ -112,14 +112,28 @@ final class TelegramClient
             throw new TelegramException('Укажите chat_id каждого получателя через запятую.');
         }
 
+        $recipients = [];
+        foreach ($chats as $recipient) {
+            $chatId = $recipient;
+            $threadId = null;
+            if (!str_starts_with($recipient, '@') && str_contains($recipient, '_')) {
+                if (!preg_match('/\A(-?\d+)_([1-9]\d*)\z/D', $recipient, $parts)
+                    || ($threadId = filter_var($parts[2], FILTER_VALIDATE_INT)) === false) {
+                    throw new TelegramException('Неверный формат получателя: ' . $recipient . '. Укажите chat_id_thread_id.');
+                }
+                $chatId = $parts[1];
+            }
+            $recipients[] = [$recipient, $chatId, $threadId];
+        }
+
         $sent = [];
         $errors = [];
-        foreach ($chats as $chatId) {
+        foreach ($recipients as [$recipient, $chatId, $threadId]) {
             try {
-                $send($chatId);
-                $sent[] = $chatId;
+                $send($chatId, $threadId);
+                $sent[] = $recipient;
             } catch (TelegramException $e) {
-                $errors[] = sprintf('%s: %s', $chatId, $e->getMessage());
+                $errors[] = sprintf('%s: %s', $recipient, $e->getMessage());
             }
         }
 
