@@ -163,6 +163,7 @@ function initAnswerDirectoryHint() {
 function initTelegramCredentialHint() {
     const select = document.querySelector('[data-telegram-credential]');
     const name = document.querySelector('[data-telegram-name]');
+    const recipientBot = document.querySelector('[data-telegram-recipient-bot]');
 
     if (!select || !name) {
         return;
@@ -170,6 +171,7 @@ function initTelegramCredentialHint() {
 
     const paint = () => {
         name.textContent = '';
+        if (recipientBot) recipientBot.textContent = 'выбранного бота';
         if (!select.value) {
             return;
         }
@@ -186,6 +188,11 @@ function initTelegramCredentialHint() {
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         name.append(' (бот ', link, ')');
+        if (recipientBot) {
+            const recipientLink = link.cloneNode(true);
+            recipientLink.textContent = `t.me/${username}`;
+            recipientBot.replaceChildren(recipientLink);
+        }
     };
 
     select.addEventListener('change', paint);
