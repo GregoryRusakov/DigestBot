@@ -133,10 +133,14 @@ final class ScheduleTest extends TestCase
         $journal = $controller->journalData(['range' => 'all'], 'b');
         self::assertSame('Ошибка запуска по расписанию', $journal['rows'][0]['title']);
         self::assertSame('проверка ошибки', $journal['rows'][0]['description']);
+        self::assertTrue($journal['rows'][0]['is_error']);
         $html = Twig::create(dirname(__DIR__, 2) . '/templates')->getEnvironment()->render('bots/journal.twig', [
             'journal' => $journal, 'bot' => ['id' => 'b'], 'active_tab' => 'journal',
         ]);
         self::assertStringContainsString('проверка ошибки', $html);
+        self::assertStringContainsString('class="journal-error"', $html);
+        $html = Twig::create(dirname(__DIR__, 2) . '/templates')->getEnvironment()->render('journal/index.twig', $journal);
+        self::assertStringContainsString('class="journal-error"', $html);
     }
 
     public function testIntervalStartsAfterPreviousRun(): void

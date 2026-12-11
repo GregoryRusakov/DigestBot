@@ -683,6 +683,10 @@ a.button {
     border-bottom: 0;
 }
 
+.journal-error {
+    color: var(--danger-text);
+}
+
 .table-actions {
     text-align: right;
     white-space: nowrap;

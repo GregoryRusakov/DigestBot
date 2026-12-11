@@ -55,7 +55,7 @@
                     <tr>
                         <td class="small">{{ (row.created_at // 1000)|date('d.m.Y H:i:s') }}</td>
                         <td>{{ row.username ?: 'система' }}</td>
-                        <td>{{ row.title }} <span class="badge">{{ row.category == 'Отправка в TG' ? 'Отправка TG' : row.category }}</span>{% if row.description %}<div class="small">{{ row.description }}</div>{% endif %}</td>
+                        <td{% if row.is_error %} class="journal-error"{% endif %}>{{ row.title }} <span class="badge">{{ row.category == 'Отправка в TG' ? 'Отправка TG' : row.category }}</span>{% if row.description %}<div class="small">{{ row.description }}</div>{% endif %}</td>
                         <td class="small muted">{{ row.ip ?: '—' }}</td>
                     </tr>
                 {% endfor %}

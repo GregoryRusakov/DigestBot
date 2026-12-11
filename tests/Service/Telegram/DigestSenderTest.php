@@ -172,6 +172,30 @@ final class DigestSenderTest extends TestCase
         }
     }
 
+    public function testGroupTopicSucceedsWhenPersonalChatIsNotFound(): void
+    {
+        $sender = $this->sender([
+            new Response(200, [], '{"ok":true,"result":{"message_id":1}}'),
+            new Response(400, [], '{"ok":false,"description":"Bad Request: chat not found"}'),
+        ]);
+        $file = dirname(__DIR__, 2) . '/fixtures/digests/first.txt';
+
+        try {
+            $sender->send($file, '123:AA', '-1003180902008_5228, 258094131', 'text', 'HTML');
+            self::fail('Ожидалась ошибка личного чата.');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString('Отправлено в чаты: -1003180902008_5228', $e->getMessage());
+            self::assertStringContainsString('258094131: Чат не найден', $e->getMessage());
+            self::assertStringContainsString('открыть именно этого бота', $e->getMessage());
+            $group = json_decode((string) $this->history[0]['request']->getBody(), true);
+            $personal = json_decode((string) $this->history[1]['request']->getBody(), true);
+            self::assertSame('-1003180902008', $group['chat_id']);
+            self::assertSame(5228, $group['message_thread_id']);
+            self::assertSame('258094131', $personal['chat_id']);
+            self::assertArrayNotHasKey('message_thread_id', $personal);
+        }
+    }
+
     public function testEmptyRecipientIsRejectedBeforeSending(): void
     {
         $sender = $this->sender();

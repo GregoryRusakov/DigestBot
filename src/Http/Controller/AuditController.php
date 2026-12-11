@@ -158,6 +158,8 @@ final class AuditController
         foreach ($rows as &$row) {
             $row['title'] = self::TITLES[(string) $row['action']] ?? (string) $row['action'];
             $payload = json_decode((string) ($row['payload'] ?? ''), true);
+            $row['is_error'] = in_array($row['action'], ['run.failed', 'auth.login_failed', 'auth.login_denied'], true)
+                || (is_array($payload) && !empty($payload['error']));
             $row['description'] = $row['action'] === 'run.failed' && is_array($payload)
                 ? (string) ($payload['error'] ?? '') : '';
             if ($row['action'] === 'bot.run' && is_array($payload) && ($payload['trigger'] ?? null) === 'schedule') {

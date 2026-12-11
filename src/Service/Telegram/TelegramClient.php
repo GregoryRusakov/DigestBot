@@ -303,7 +303,7 @@ final class TelegramClient
         }
 
         if (str_contains($lower, 'chat not found')) {
-            return 'Чат не найден. Проверьте chat_id и напишите боту хотя бы одно сообщение.';
+            return 'Чат не найден. Проверьте chat_id. Если это личный чат, получатель должен открыть именно этого бота и нажать «Запустить» или отправить ему сообщение.';
         }
 
         if (str_contains($lower, 'bot was blocked') || str_contains($lower, 'user is deactivated')) {
